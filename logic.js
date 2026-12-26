@@ -1,6 +1,6 @@
 'use strict';
 // Regras de treino, sem tela: testadas em test.js.
-const GROUPS = ['Peito', 'Costas', 'Pernas', 'Ombros', 'Bíceps', 'Tríceps', 'Abdômen'];
+const GROUPS = ['Peito', 'Costas', 'Pernas', 'Ombros', 'Bíceps', 'Tríceps', 'Abdômen', 'Glúteos', 'Trapézio', 'Antebraço', 'Pescoço'];
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
 function defaultPlans() {
@@ -30,17 +30,21 @@ function defaultPlans() {
 /* Catálogo para montar treinos: [grupo, descanso, mín., máx., subir kg, nomes]. */
 const CATALOG = [
   ['Peito', 90, 8, 12, 2, 'Supino reto|Supino inclinado|Supino declinado|Supino reto com halteres|Supino inclinado com halteres|Crucifixo com halteres'],
-  ['Peito', 60, 10, 15, 5, 'Supino na máquina|Crucifixo na máquina|Crossover'], ['Peito', 60, 8, 20, 0, 'Flexão de braço'],
+  ['Peito', 120, 8, 12, 5, 'Supino na máquina'], ['Peito', 60, 10, 15, 5, 'Crucifixo na máquina|Crossover'], ['Peito', 60, 8, 20, 0, 'Flexão de braço'],
   ['Costas', 90, 8, 12, 5, 'Puxada frontal|Puxada com triângulo|Remada baixa|Remada na máquina|Pulldown'],
-  ['Costas', 120, 6, 10, 2, 'Remada curvada|Remada unilateral|Remada cavalinho'], ['Costas', 120, 5, 12, 0, 'Barra fixa'], ['Costas', 150, 5, 8, 5, 'Levantamento terra'],
-  ['Pernas', 120, 8, 12, 5, 'Agachamento livre|Agachamento no Smith|Hack|Leg press|Stiff|Elevação pélvica'],
+  ['Costas', 120, 6, 10, 2, 'Remada cavalinho com apoio|Remada Pendlay com déficit|Remada curvada|Remada unilateral|Remada cavalinho'], ['Costas', 120, 5, 12, 0, 'Barra fixa|Barra fixa neutra'], ['Costas', 150, 5, 8, 5, 'Levantamento terra'],
+  ['Pernas', 120, 8, 12, 5, 'Agachamento livre|Agachamento no Smith|Hack|Leg press|Stiff|Agachamento frontal'], ['Glúteos', 120, 8, 12, 5, 'Elevação pélvica|Afundo com barra'],
+  ['Pernas', 120, 8, 12, 2, 'Bom dia com barra'], ['Pernas', 150, 6, 10, 5, 'Levantamento terra romeno'], ['Pernas', 120, 4, 10, 0, 'Flexão nórdica'],
   ['Pernas', 90, 10, 12, 2, 'Afundo|Agachamento búlgaro|Passada'],
-  ['Pernas', 60, 10, 15, 5, 'Cadeira extensora|Mesa flexora|Cadeira flexora|Cadeira abdutora|Cadeira adutora|Panturrilha em pé|Panturrilha sentado'],
+  ['Pernas', 60, 10, 15, 5, 'Cadeira extensora|Mesa flexora|Cadeira flexora|Cadeira abdutora|Cadeira adutora|Panturrilha em pé|Panturrilha sentado|Panturrilha no leg press'],
   ['Ombros', 90, 8, 12, 2, 'Desenvolvimento com halteres|Desenvolvimento com barra|Desenvolvimento na máquina|Remada alta'],
-  ['Ombros', 60, 10, 15, 1, 'Elevação lateral|Elevação frontal|Crucifixo inverso|Face pull|Encolhimento'],
+  ['Ombros', 60, 10, 15, 1, 'Elevação lateral|Elevação frontal|Crucifixo inverso|Face pull|Elevação lateral apoiada no banco'], ['Ombros', 60, 12, 20, 2.5, 'Elevação lateral na polia|Elevação posterior na polia'],
+  ['Trapézio', 90, 10, 15, 5, 'Encolhimento|Encolhimento com barra hexagonal|Encolhimento com pegada aberta'],
+  ['Antebraço', 60, 12, 20, 1, 'Rosca de punho|Rosca de punho inversa|Rolo de punho'], ['Pescoço', 60, 15, 20, 1, 'Flexão de pescoço|Extensão de pescoço'],
   ['Bíceps', 60, 8, 12, 2, 'Rosca direta|Rosca alternada|Rosca martelo|Rosca Scott|Rosca concentrada|Rosca na polia'],
+  ['Bíceps', 60, 10, 15, 2.5, 'Rosca bayesiana'], ['Bíceps', 60, 15, 20, 1, 'Rosca Scott com halter'], ['Tríceps', 75, 10, 15, 2.5, 'Tríceps francês na polia'],
   ['Tríceps', 60, 8, 12, 2.5, 'Tríceps na corda|Tríceps na barra|Tríceps testa|Tríceps francês|Supino fechado'], ['Tríceps', 90, 6, 15, 0, 'Mergulho no banco|Paralelas'],
-  ['Abdômen', 45, 12, 20, 0, 'Abdominal|Abdominal infra|Elevação de pernas|Abdominal bicicleta'], ['Abdômen', 45, 10, 15, 5, 'Abdominal na polia'],
+  ['Abdômen', 45, 12, 20, 0, 'Abdominal|Abdominal infra|Elevação de pernas|Abdominal bicicleta'], ['Abdômen', 45, 10, 15, 5, 'Abdominal na polia'], ['Abdômen', 60, 10, 15, 2.5, 'Abdominal com anilha'],
 ].flatMap(([group, rest, min, max, inc, l]) => l.split('|').map(name => ({ id: 'c-' + fold(name).replace(/ /g, '-'), name, group, sets: 3, min, max, rest, inc })));
 function fold(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 
@@ -98,12 +102,12 @@ function suggest(ex, hist) {
 }
 
 /** Próxima ficha na sequência A→E, a partir do último treino concluído. */
-function nextPlan(all, sessions) {
-  const plans = all.filter(p => LETTERS.includes(p.id)); // perfis ficam fora do rodízio
-  sessions = sessions.filter(s => LETTERS.includes(s.plan));
+function nextPlan(all, sessions, since = 0) {
+  // Treinos salvos e fichas vazias ficam fora do rodízio; trocar de programa recomeça do A (since).
+  const abc = all.filter(p => LETTERS.includes(p.id)), full = abc.filter(p => p.exercises.length), plans = full.length ? full : abc;
+  sessions = sessions.filter(s => LETTERS.includes(s.plan) && s.start >= since);
   const last = sessions.reduce((a, s) => !a || s.start > a.start ? s : a, null);
-  const i = last ? plans.findIndex(p => p.id === last.plan) : -1;
-  return plans[(i + 1) % plans.length];
+  return (last && plans.find(p => p.id > last.plan)) || plans[0];
 }
 function weekStart(t) {
   const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime();
@@ -118,19 +122,24 @@ function normalize(d) {
   if (!d || !Array.isArray(d.plans) || !Array.isArray(d.sessions)) return null;
   const str = (v, m) => String(v ?? '').slice(0, m);
   const grp = g => GROUPS.includes(g) ? g : GROUPS[0];
-  const extra = [...new Set(d.plans.filter(p => p && p.id && !LETTERS.includes(p.id)).map(p => str(p.id, 40)))];
+  const normPlans = src => {
+  const extra = [...new Set(src.filter(p => p && p.id && !LETTERS.includes(p.id)).map(p => str(p.id, 40)))];
   const plans = [...LETTERS, ...extra].map(id => {
-    const p = d.plans.find(x => x && str(x.id, 40) === id) || {};
+    const p = src.find(x => x && str(x.id, 40) === id) || {};
     return { id, name: str(p.name, 40) || (LETTERS.includes(id) ? 'Treino ' + id : 'Treino salvo'), exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
       const min = int(x.min, 1, 100, 8);
       return { id: str(x.id, 40), name: str(x.name, 60) || 'Exercício', group: grp(x.group), sets: int(x.sets, 1, 12, 3), min,
         max: Math.max(min, int(x.max, 1, 100, 12)), rest: int(x.rest, 0, 600, 90), inc: num(x.inc, 0, 50, 2) };
     }) };
   });
+  return plans;
+  };
+  const plans = normPlans(d.plans), time = v => Number.isFinite(v) ? v : 0;
+  const prev = d.prev && Array.isArray(d.prev.plans) ? { plans: normPlans(d.prev.plans).slice(0, LETTERS.length), since: time(d.prev.since) } : null;
   const sessions = d.sessions.filter(s => s && s.plan && Number.isFinite(s.start) && Array.isArray(s.items)).map(s => ({
     id: str(s.id, 40) || 's' + s.start, plan: str(s.plan, 40), name: str(s.name, 40) || 'Treino', start: s.start, end: Number.isFinite(s.end) ? s.end : s.start,
     items: s.items.filter(i => i && Array.isArray(i.sets)).map(i => ({ ex: str(i.ex, 40), name: str(i.name, 60), group: grp(i.group),
       sets: i.sets.filter(Boolean).map(x => ({ w: num(x.w, 0, 999, 0), r: int(x.r, 0, 200, 0) })) })) }));
-  return { v: 1, plans, sessions, active: null };
+  return { v: 1, plans, sessions, active: null, since: time(d.since), prev };
 }
 if (typeof module !== 'undefined') module.exports = { CATALOG, fold, library, fromItem, defaultPlans, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };

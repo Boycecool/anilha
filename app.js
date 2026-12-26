@@ -22,7 +22,7 @@ const me = () => people.list.find(p => p.id === people.cur);
 function savePeople() {
   try { localStorage.setItem(PKEY, JSON.stringify(people)); return true; } catch { toast('Não foi possível salvar. Exporte um backup.'); return false; }
 }
-let who = false, db = load(), tab = 'treino', sub = null, chartEx = null, pick = null, wake = null, audio = null;
+let who = false, ready = null, db = load(), tab = 'treino', sub = null, chartEx = null, pick = null, wake = null, audio = null;
 function load(id = people.cur) {
   const raw = localStorage.getItem(keyOf(id));
   if (raw) {
@@ -45,7 +45,7 @@ const setTxt = s => s.w ? `${fmt(s.w)} × ${s.r}` : `${s.r} rep.`;
 /* ---------- telas ---------- */
 function render(keep) {
   const y = scrollY, inWorkout = tab === 'treino' && db.active;
-  $('#view').innerHTML = who ? vPeople() : pick ? vPick() : tab === 'treino' ? (db.active ? vWorkout() : vHome()) : tab === 'fichas' ? (sub ? vPlan() : vPlans()) : tab === 'evolucao' ? vProgress() : (sub ? vSession() : vHistory());
+  $('#view').innerHTML = who ? vPeople() : pick ? vPick() : ready ? vReady() : tab === 'treino' ? (db.active ? vWorkout() : vHome()) : tab === 'fichas' ? (sub ? vPlan() : vPlans()) : tab === 'evolucao' ? vProgress() : (sub ? vSession() : vHistory());
   $('#tabs').innerHTML = [['treino', 'Treino'], ['fichas', 'Fichas'], ['evolucao', 'Evolução'], ['historico', 'Histórico']]
     .map(([k, l]) => `<button data-a="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   document.body.classList.toggle('working', !!inWorkout);
@@ -64,12 +64,12 @@ function vPeople() {
     <p class="note">Cada perfil tem suas fichas, cargas e histórico. Não há senha: quem usa este iPhone vê todos.</p>`;
 }
 function switchTo(id) {
-  people.cur = id; db = load(); tab = 'treino'; sub = pick = chartEx = null; who = false;
+  people.cur = id; db = load(); tab = 'treino'; sub = pick = chartEx = ready = null; who = false;
   savePeople(); if (db.active) keepAwake(); else release(); render();
 }
 function vHome() {
-  const n = nextPlan(db.plans, db.sessions), wk = db.sessions.filter(s => s.start >= weekStart(Date.now())).length;
-  const lastOf = id => db.sessions.filter(s => s.plan === id).reduce((a, s) => Math.max(a, s.start), 0);
+  const n = nextPlan(db.plans, db.sessions, db.since), wk = db.sessions.filter(s => s.start >= weekStart(Date.now())).length;
+  const lastOf = id => db.sessions.filter(s => s.plan === id && (!isAbc(id) || s.start >= (db.since || 0))).reduce((a, s) => Math.max(a, s.start), 0);
   const cnt = p => plural(p.exercises.length, 'exercício', 'exercícios');
   const rows = l => `<ul class="list">${l.map(p => `<li><button class="row" data-a="start" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${lastOf(p.id) ? 'Último em ' + dstr(lastOf(p.id)) : 'Ainda não feito'}</small></span></button></li>`).join('')}</ul>`;
   return `${chip()}<section class="hero">${plate(n.id, '', 'big')}
@@ -78,7 +78,8 @@ function vHome() {
     <button class="go alt" data-a="free">Montar treino na hora</button></section>
     ${custom().length ? `<h2>Treinos salvos</h2>${rows(custom())}` : ''}
     <h2>Outras fichas</h2>
-    ${rows(db.plans.filter(p => isAbc(p.id) && p.id !== n.id))}
+    ${rows(db.plans.filter(p => isAbc(p.id) && p.id !== n.id && p.exercises.length))}
+    <div class="mini"><button data-a="ready" data-v="list">Ver treinos prontos</button></div>
     <p class="note">${wk ? plural(wk, 'treino feito', 'treinos feitos') + ' nesta semana.' : 'Nenhum treino nesta semana ainda.'}</p>`;
 }
 function vWorkout() {
@@ -99,16 +100,17 @@ function vItem(it, i, open) {
   const step = (f, l, v, m) => `<div class="step"><label for="f-${f}">${l}</label><div><button data-a="step" data-f="${f}" data-v="-1" aria-label="Diminuir ${l}">−</button>
     <input id="f-${f}" data-c="${f}" inputmode="${m}" autocomplete="off" value="${v == null ? '' : f === 'w' ? String(v).replace('.', ',') : v}" placeholder="–"><button data-a="step" data-f="${f}" data-v="1" aria-label="Aumentar ${l}">+</button></div></div>`;
   return `<article class="ex open ${pc(db.active.plan)}">${head}
-    <p class="tip ${it.kind}">${esc(it.tip)}</p>
+    <p class="tip ${it.kind}">${esc(it.tip)}</p>${tipFor(it.name) ? `<details class="how"><summary>Como fazer</summary><p>${tipFor(it.name)}</p></details>` : ''}
     <ol class="sets">${it.sets.map((s, k) => `<li><button data-a="pick" data-v="${k}" class="${s.done ? 'done' : ''}" ${k === db.active.cur ? 'aria-current="true"' : ''}>
       <span>Série ${k + 1}</span><b data-set="${k}">${s.w == null ? '–' : setTxt(s)}</b><small>${it.prev[k] ? 'antes ' + setTxt(it.prev[k]) : ''}</small><em>${s.done ? 'Feita' : ''}</em></button></li>`).join('')}</ol>
     ${c ? `<div class="edit">${bw ? '' : step('w', 'kg', c.w, 'decimal')}${step('r', 'repetições', c.r, 'numeric')}</div>
     <button class="go ${pc(db.active.plan)}" data-a="done">${c.done ? 'Salvar série ' : 'Concluir série '}${db.active.cur + 1}</button>` : ''}
-    <div class="mini"><button data-a="addset">Mais uma série</button>${it.sets.length > 1 ? '<button data-a="delset">Tirar última</button>' : ''}<button data-a="rmitem">Tirar exercício</button></div></article>`;
+    <div class="mini"><button data-a="addset">Mais uma série</button>${it.sets.length > 1 ? '<button data-a="delset">Tirar última</button>' : ''}<button data-a="rmitem">Tirar exercício</button>${swapOf(it) ? `<button data-a="swap">Trocar por ${swapOf(it)}</button>` : ''}</div></article>`;
 }
 function vPlans() {
   const rows = l => `<ul class="list">${l.map(p => `<li><button class="row" data-a="sub" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${p.exercises.map(e => esc(e.name)).join(', ') || 'Sem exercícios'}</small></span></button></li>`).join('')}</ul>`;
-  return `<h1 class="title">Fichas</h1>${rows(db.plans.filter(p => isAbc(p.id)))}
+  return `<h1 class="title">Fichas</h1><button class="go pE" data-a="ready" data-v="list">Ver treinos prontos</button>
+    ${db.prev ? '<div class="mini"><button data-a="undoprogram">Voltar às fichas anteriores</button></div>' : ''}<h2>Suas fichas</h2>${rows(db.plans.filter(p => isAbc(p.id)))}
     <h2>Treinos salvos</h2>${custom().length ? rows(custom()) : '<p class="note">Treinos avulsos que você quer repetir, como um treino rápido ou de viagem.</p>'}
     <div class="mini"><button data-a="newplan">Criar treino</button></div>
     <h2>Backup</h2><p class="note">Os treinos ficam só neste aparelho. Exporte de vez em quando e guarde no app Arquivos.${people.list.length > 1 ? ` O backup é só do perfil em uso, ${esc(me().name)}: exporte um para cada pessoa.` : ''}</p>
@@ -173,6 +175,25 @@ function vSession() {
     ${plan(s.plan) ? '' : `<div class="save"><label class="wide">Quer repetir este treino? Dê um nome a ele<input id="pname" maxlength="40" placeholder="Ex.: Treino rápido"></label><button class="go pX" data-a="saveprofile">Salvar treino</button></div>`}
     <table><tbody>${s.items.map(i => `<tr><th scope="row">${esc(i.name)}</th><td>${i.sets.map(setTxt).join('<br>')}</td></tr>`).join('')}</tbody></table>
     <div class="mini"><button data-a="rmsession">Apagar este treino</button></div>`;
+}
+
+/* ---------- treinos prontos ---------- */
+function vReady() {
+  const back = to => `<header class="bar"><button class="ghost" data-a="ready" data-v="${to}">Voltar</button></header>`;
+  const p = PROGRAMS.find(x => x.id === ready);
+  if (!p) return `${back('')}<h1 class="title">Treinos prontos</h1>
+    <ul class="list">${PROGRAMS.map(x => `<li><button class="row" data-a="ready" data-v="${x.id}">${plate('x', String(x.w.length))}<span><strong>${x.name}</strong><small>${x.days}</small></span></button></li>`).join('')}</ul>
+    <p class="note">Exercícios escolhidos a partir do guia The Muscle Ladder, de Jeff Nippard. O guia não define treinos: a divisão, as séries, as repetições e os descansos são deste app. Ajuste ao seu nível e pare se sentir dor.</p>`;
+  const lib = library(db.plans, db.sessions);
+  return `${back('list')}<h1 class="title">${p.name}</h1><p>${p.days}. ${p.about}</p>
+    <button class="go pE" data-a="useprogram">Usar nas minhas fichas</button>
+    ${p.w.map((w, i) => { const b = buildWorkout(w, lib); return `<section><h2>${LETTERS[i]}: ${b.name}</h2><ul class="exl">${b.exercises.map(e => `<li><details><summary><span>${e.name}</span><b>${e.sets} × ${e.min} a ${e.max}</b></summary><p>${tipFor(e.name)} Descanso de ${mmss(e.rest)}.</p></details></li>`).join('')}</ul>
+      <div class="mini"><button data-a="savew" data-v="${i}">Salvar só este treino</button></div></section>`; }).join('')}`;
+}
+/** Reserva do exercício, se ele ainda não começou e a reserva não está no treino. */
+function swapOf(it) {
+  const s = swapFor(it.name);
+  return s && !it.sets.some(x => x.done) && !db.active.items.some(i => fold(i.name) === fold(s)) ? s : null;
 }
 
 /* ---------- escolher exercícios (treino em andamento ou ficha) ---------- */
@@ -297,6 +318,27 @@ function importData() {
 
 /* ---------- eventos ---------- */
 const actions = {
+  ready: v => { ready = v || null; if (v) { tab = 'fichas'; sub = null; } render(); },
+  useprogram: () => {
+    const p = PROGRAMS.find(x => x.id === ready), lib = library(db.plans, db.sessions);
+    if (!confirm(`Colocar "${p.name}" nas fichas A a ${LETTERS[p.w.length - 1]}? Suas fichas atuais saem, mas dá para voltar a elas. Histórico e treinos salvos não mudam.`)) return;
+    db.prev = { plans: db.plans.filter(x => isAbc(x.id)), since: db.since || 0 };
+    db.plans = [...LETTERS.map((id, i) => p.w[i] ? { id, ...buildWorkout(p.w[i], lib) } : { id, name: 'Treino ' + id, exercises: [] }), ...custom()];
+    db.since = Date.now(); ready = null; tab = 'treino'; save(); render(); toast('Programa pronto. Comece pelo treino A.');
+  },
+  undoprogram: () => {
+    if (!confirm('Voltar às fichas anteriores? As atuais ficam guardadas no lugar delas.')) return;
+    const now = { plans: db.plans.filter(x => isAbc(x.id)), since: db.since || 0 };
+    db.plans = [...db.prev.plans, ...custom()]; db.since = db.prev.since; db.prev = now; save(); render(); toast('Fichas anteriores de volta.');
+  },
+  savew: v => {
+    const w = buildWorkout(PROGRAMS.find(x => x.id === ready).w[v], library(db.plans, db.sessions));
+    if (custom().some(p => fold(p.name) === fold(w.name))) return toast('Você já tem um treino salvo com esse nome.');
+    db.plans.push({ id: 'x' + uid(), ...w }); save(); toast('Salvo. Ele aparece em Treinos salvos.');
+  },
+  swap: () => {
+    const a = db.active, it = item(); a.items[a.open] = mkItem(exByName(swapOf(it), it.sets.length, library(db.plans, db.sessions))); a.cur = 0; save(); render(true);
+  },
   people: () => { who = true; render(); }, closepeople: () => { who = false; render(); }, person: v => switchTo(v),
   addperson: () => {
     const name = $('#newp').value.trim(); if (!name) { toast('Digite o nome da pessoa.'); return $('#newp').focus(); }
@@ -311,7 +353,7 @@ const actions = {
     if (savePeople()) localStorage.removeItem(keyOf(p.id));
     switchTo(people.cur); toast(`Perfil ${p.name} apagado.`);
   },
-  tab: v => { who = false; tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { sub = null; render(); },
+  tab: v => { who = false; ready = null; tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { sub = null; render(); },
   start, finish, done: complete, export: exportData, import: importData,
   free: () => { db.active = { plan: FREE, name: 'Treino livre', start: Date.now(), open: -1, cur: 0, timer: null, items: [] }; save(); keepAwake(); openPick(); },
   newplan: () => { const id = 'x' + uid(); db.plans.push({ id, name: 'Novo treino', exercises: [] }); sub = id; save(); render(); const f = $('[data-k=plan]'); f.focus(); f.select(); },
