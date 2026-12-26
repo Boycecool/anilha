@@ -2,32 +2,37 @@
 /* Programas prontos. A escolha dos exercícios e as dicas (com nossas palavras) partem do guia
    "The Muscle Ladder: Jeff Nippard's Best Exercise for Each Muscle". O guia não traz treinos:
    divisão, séries, repetições e descansos foram definidos aqui. "Nome*4" = 4 séries. */
+// Regras (conferidas em test.js): 6 a 9 exercícios por treino, cada músculo em 2 treinos da
+// semana e nunca em treinos vizinhos, para dar 48 h de descanso. No ABCDE, os pares possíveis
+// são AC, AD, BD, BE e CE, que valem até para quem emenda o E com o A seguinte.
 const PROGRAMS = [
-  { id: 'abcde', name: 'ABCDE completo', days: '5 dias por semana', about: 'Um foco por dia, com as primeiras opções do guia em máquinas e polias. Bíceps e tríceps aparecem duas vezes.', w: [
-    ['Peito e tríceps', 'Supino na máquina*4|Supino inclinado com halteres*3|Supino reto com halteres*3|Tríceps francês na polia*3'],
-    ['Costas e bíceps', 'Puxada com triângulo*4|Remada cavalinho com apoio*4|Barra fixa neutra*3|Rosca bayesiana*3'],
-    ['Quadríceps e panturrilha', 'Hack*4|Afundo com barra*3|Cadeira extensora*3|Panturrilha em pé*4'],
-    ['Ombros, trapézio e abdômen', 'Elevação lateral na polia*4|Elevação posterior na polia*3|Encolhimento com barra hexagonal*3|Abdominal na polia*3'],
-    ['Posterior, glúteos e braços', 'Bom dia com barra*3|Elevação pélvica*3|Cadeira flexora*4|Rosca bayesiana*3|Tríceps francês na polia*3|Rosca de punho*2']] },
-  { id: 'livres', name: 'ABCDE com pesos livres', days: '5 dias por semana', about: 'Para academia simples ou cheia: usa as opções reserva do guia, com barra, halteres e anilhas.', w: [
-    ['Peito e tríceps', 'Supino reto*4|Supino inclinado com halteres*3|Supino reto com halteres*3|Tríceps testa*3'],
-    ['Costas e bíceps', 'Barra fixa neutra*4|Remada Pendlay com déficit*4|Rosca Scott com halter*3'],
-    ['Quadríceps e panturrilha', 'Agachamento livre*4|Afundo com barra*3|Panturrilha em pé*4'],
-    ['Ombros, trapézio e antebraço', 'Elevação lateral apoiada no banco*4|Encolhimento com pegada aberta*3|Rosca de punho*2|Rosca de punho inversa*2'],
-    ['Posterior, glúteos e abdômen', 'Levantamento terra romeno*4|Elevação pélvica*3|Flexão nórdica*3|Abdominal com anilha*3']] },
-  { id: 'ppl', name: 'Empurrar, puxar e pernas', days: '3 a 6 dias por semana', about: 'Três treinos em sequência. Em 3 dias você faz cada um uma vez; em 6, duas.', w: [
-    ['Empurrar', 'Supino na máquina*4|Supino inclinado com halteres*3|Elevação lateral na polia*4|Tríceps francês na polia*3'],
-    ['Puxar', 'Puxada com triângulo*4|Remada cavalinho com apoio*4|Elevação posterior na polia*3|Encolhimento com barra hexagonal*2|Rosca bayesiana*3'],
-    ['Pernas e abdômen', 'Hack*4|Bom dia com barra*3|Afundo com barra*3|Cadeira flexora*3|Panturrilha em pé*4|Abdominal na polia*3']] },
-  { id: 'supinf', name: 'Superior e inferior', days: '4 dias por semana', about: 'Cada região duas vezes por semana, com exercícios diferentes em cada dia.', w: [
-    ['Superior 1', 'Supino na máquina*3|Puxada com triângulo*3|Remada cavalinho com apoio*3|Elevação lateral na polia*3|Tríceps francês na polia*3|Rosca bayesiana*3'],
-    ['Inferior 1', 'Hack*4|Cadeira extensora*3|Cadeira flexora*3|Panturrilha em pé*4|Abdominal na polia*3'],
-    ['Superior 2', 'Supino inclinado com halteres*3|Barra fixa neutra*3|Remada Pendlay com déficit*3|Elevação posterior na polia*3|Tríceps testa*3|Rosca Scott com halter*3'],
-    ['Inferior 2', 'Levantamento terra romeno*3|Afundo com barra*3|Elevação pélvica*3|Cadeira flexora*3|Panturrilha no leg press*4']] },
-  { id: 'inteiro', name: 'Corpo inteiro', days: '2 a 3 dias por semana', about: 'Dois treinos alternados para quem tem poucos dias.', w: [
-    ['Corpo inteiro 1', 'Hack*3|Supino na máquina*3|Puxada com triângulo*3|Cadeira flexora*3|Elevação lateral na polia*3|Abdominal na polia*3'],
-    ['Corpo inteiro 2', 'Levantamento terra romeno*3|Supino inclinado com halteres*3|Remada cavalinho com apoio*3|Afundo com barra*3|Rosca bayesiana*3|Tríceps francês na polia*3|Panturrilha em pé*3']] },
+  { id: 'abcde', name: 'ABCDE completo', days: '5 dias por semana', week: 'Seg A, ter B, qua C, qui D, sex E', about: 'Máquinas e polias, com as primeiras opções do guia.', w: [
+    ['Peito e quadríceps', 'Supino na máquina*3|Hack*3|Supino inclinado com halteres*3|Elevação pélvica*3|Tríceps francês na polia*3|Abdominal na polia*3'],
+    ['Costas e ombros', 'Puxada com triângulo*3|Remada cavalinho com apoio*3|Elevação lateral na polia*3|Elevação posterior na polia*3|Encolhimento com barra hexagonal*3|Rosca bayesiana*3|Rosca de punho*2'],
+    ['Pernas completas', 'Agachamento livre*3|Afundo com barra*3|Cadeira flexora*3|Cadeira extensora*3|Mesa flexora*3|Panturrilha em pé*3'],
+    ['Peito e ombros', 'Supino na máquina*3|Supino reto com halteres*3|Elevação lateral na polia*3|Tríceps francês na polia*3|Tríceps na corda*3|Abdominal na polia*3'],
+    ['Costas e posterior', 'Levantamento terra romeno*3|Puxada com triângulo*3|Remada cavalinho com apoio*3|Cadeira flexora*3|Encolhimento com barra hexagonal*3|Rosca Scott com halter*3|Panturrilha no leg press*3|Rosca de punho inversa*2']] },
+  { id: 'livres', name: 'ABCDE com pesos livres', days: '5 dias por semana', week: 'Seg A, ter B, qua C, qui D, sex E', about: 'Para academia simples ou cheia: barra, halteres e anilhas, com as opções reserva do guia.', w: [
+    ['Peito e quadríceps', 'Supino reto*3|Agachamento livre*3|Supino inclinado com halteres*3|Elevação pélvica*3|Tríceps testa*3|Abdominal com anilha*3'],
+    ['Costas e ombros', 'Barra fixa neutra*3|Remada Pendlay com déficit*3|Elevação lateral apoiada no banco*3|Encolhimento com pegada aberta*3|Rosca Scott com halter*3|Rosca de punho*2'],
+    ['Pernas completas', 'Agachamento frontal*3|Afundo com barra*3|Elevação pélvica*3|Agachamento búlgaro*3|Flexão nórdica*3|Panturrilha em pé*3'],
+    ['Peito e ombros', 'Supino reto*3|Supino reto com halteres*3|Elevação lateral apoiada no banco*3|Tríceps testa*3|Tríceps francês*3|Abdominal com anilha*3'],
+    ['Costas e posterior', 'Levantamento terra romeno*3|Barra fixa neutra*3|Remada Pendlay com déficit*3|Flexão nórdica*3|Encolhimento com pegada aberta*3|Rosca Scott com halter*3|Panturrilha em pé*3|Rosca de punho inversa*2']] },
+  { id: 'ppl', name: 'Empurrar, puxar e pernas', days: '6 dias por semana', week: 'Seg A, ter B, qua C, qui A, sex B, sáb C', about: 'Três treinos, cada um feito duas vezes na semana, com 72 h entre eles.', w: [
+    ['Empurrar', 'Supino na máquina*3|Supino inclinado com halteres*3|Supino reto com halteres*3|Elevação lateral na polia*3|Tríceps francês na polia*3|Tríceps na corda*3'],
+    ['Puxar', 'Puxada com triângulo*3|Remada cavalinho com apoio*3|Barra fixa neutra*3|Encolhimento com barra hexagonal*3|Rosca bayesiana*3|Rosca Scott com halter*3|Rosca de punho*2'],
+    ['Pernas e abdômen', 'Hack*3|Levantamento terra romeno*3|Afundo com barra*3|Cadeira extensora*3|Cadeira flexora*3|Panturrilha em pé*3|Abdominal na polia*3']] },
+  { id: 'supinf', name: 'Superior e inferior', days: '4 dias por semana', week: 'Seg A, ter B, qui C, sex D', about: 'Cada metade do corpo duas vezes na semana, com exercícios diferentes em cada dia.', w: [
+    ['Superior 1', 'Supino na máquina*3|Puxada com triângulo*3|Supino inclinado com halteres*3|Remada cavalinho com apoio*3|Elevação lateral na polia*3|Encolhimento com barra hexagonal*3|Tríceps francês na polia*3|Rosca bayesiana*3|Rosca de punho*2'],
+    ['Inferior 1', 'Hack*3|Afundo com barra*3|Cadeira extensora*3|Cadeira flexora*3|Panturrilha em pé*3|Abdominal na polia*3'],
+    ['Superior 2', 'Supino inclinado com halteres*3|Barra fixa neutra*3|Supino reto com halteres*3|Remada Pendlay com déficit*3|Elevação lateral na polia*3|Encolhimento com barra hexagonal*3|Tríceps testa*3|Rosca Scott com halter*3|Rosca de punho inversa*2'],
+    ['Inferior 2', 'Levantamento terra romeno*3|Elevação pélvica*3|Cadeira extensora*3|Cadeira flexora*3|Panturrilha no leg press*3|Abdominal na polia*3']] },
+  { id: 'inteiro', name: 'Corpo inteiro', days: '2 dias por semana', week: 'Seg A, qui B', about: 'Para poucos dias. Trapézio e antebraço trabalham só junto com as costas.', w: [
+    ['Corpo inteiro 1', 'Hack*3|Supino na máquina*3|Puxada com triângulo*3|Levantamento terra romeno*3|Elevação lateral na polia*3|Tríceps francês na polia*3|Rosca bayesiana*3|Panturrilha em pé*3|Abdominal na polia*3'],
+    ['Corpo inteiro 2', 'Afundo com barra*3|Supino inclinado com halteres*3|Remada cavalinho com apoio*3|Cadeira flexora*3|Elevação lateral na polia*3|Tríceps francês na polia*3|Rosca bayesiana*3|Panturrilha em pé*3|Abdominal na polia*3']] },
 ];
+/** Fichas iniciais de um perfil novo. */
+const starterPlans = () => PROGRAMS[0].w.map((w, i) => ({ id: LETTERS[i], ...buildWorkout(w, []) }));
 
 /* Primeira opção e reserva: o app oferece a troca quando o aparelho está ocupado. */
 const SWAPS = [
@@ -84,4 +89,4 @@ function buildWorkout([name, list], lib) {
 }
 function tipFor(name) { const k = Object.keys(TIPS).find(t => fold(t) === fold(name)); return k ? TIPS[k] : ''; }
 function swapFor(name) { const p = SWAPS.find(p => p.some(n => fold(n) === fold(name))); return p ? p.find(n => fold(n) !== fold(name)) : null; }
-if (typeof module !== 'undefined') module.exports = { PROGRAMS, SWAPS, TIPS, buildWorkout, tipFor, swapFor };
+if (typeof module !== 'undefined') module.exports = { starterPlans, PROGRAMS, SWAPS, TIPS, buildWorkout, tipFor, swapFor };

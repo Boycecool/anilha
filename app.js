@@ -29,7 +29,7 @@ function load(id = people.cur) {
     try { const d = JSON.parse(raw), n = normalize(d); if (n) { n.active = d.active || null; return n; } } catch { /* segue abaixo */ }
     localStorage.setItem(keyOf(id) + '.corrompido', raw);
   }
-  return { v: 1, plans: defaultPlans(), sessions: [], active: null };
+  return { v: 1, plans: starterPlans(), sessions: [], active: null };
 }
 function save() {
   try { localStorage.setItem(keyOf(people.cur), JSON.stringify(db)); } catch { toast('Não foi possível salvar. Exporte um backup.'); }
@@ -70,10 +70,12 @@ function switchTo(id) {
 function vHome() {
   const n = nextPlan(db.plans, db.sessions, db.since), wk = db.sessions.filter(s => s.start >= weekStart(Date.now())).length;
   const lastOf = id => db.sessions.filter(s => s.plan === id && (!isAbc(id) || s.start >= (db.since || 0))).reduce((a, s) => Math.max(a, s.start), 0);
+  const rest = p => resting(p.exercises, db.sessions, Date.now()).join(', ');
   const cnt = p => plural(p.exercises.length, 'exercício', 'exercícios');
-  const rows = l => `<ul class="list">${l.map(p => `<li><button class="row" data-a="start" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${lastOf(p.id) ? 'Último em ' + dstr(lastOf(p.id)) : 'Ainda não feito'}</small></span></button></li>`).join('')}</ul>`;
+  const rows = l => `<ul class="list">${l.map(p => `<li><button class="row" data-a="start" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${lastOf(p.id) ? 'Último em ' + dstr(lastOf(p.id)) : 'Ainda não feito'}</small>${rest(p) ? `<small class="warn">Descansando: ${rest(p)}</small>` : ''}</span></button></li>`).join('')}</ul>`;
   return `${chip()}<section class="hero">${plate(n.id, '', 'big')}
     <h1>${esc(n.name)}</h1><p>${cnt(n)}, ${plural(n.exercises.reduce((a, e) => a + e.sets, 0), 'série', 'séries')}</p>
+    ${rest(n) ? `<p class="warn">Ainda sem 48 h de descanso: ${rest(n)}. Se puder, espere ou escolha outra ficha.</p>` : ''}
     <button class="go p${n.id}" data-a="start" data-v="${n.id}">Começar treino ${n.id}</button>
     <button class="go alt" data-a="free">Montar treino na hora</button></section>
     ${custom().length ? `<h2>Treinos salvos</h2>${rows(custom())}` : ''}
@@ -147,13 +149,13 @@ function vProgress() {
     <div class="rec"><b>${fmt(best.v)} ${u}</b><span>Recorde, em ${dstr(best.t)}</span></div>
     <h2>${bw ? 'Mais repetições em uma série' : 'Maior carga por treino (kg)'}</h2>${chart(pts.slice(-20), u)}
     <details><summary>Ver todos os registros</summary><table><tbody>${[...pts].reverse().map(p => `<tr><th scope="row">${dstr(p.t, { day: '2-digit', month: '2-digit', year: '2-digit' })}</th><td>${p.sets.map(setTxt).join(' / ')}</td></tr>`).join('')}</tbody></table></details>
-    <h2>Séries nesta semana</h2>${g.length ? `<ul class="bars">${g.map(([n, v]) => `<li><span>${n}</span><i><u style="width:${v / mx * 100}%"></u></i><b>${v}</b></li>`).join('')}</ul>` : '<p class="note">Nenhuma série nesta semana ainda.</p>'}`;
+    <h2>Séries e frequência na semana</h2>${g.length ? `<ul class="bars">${g.map(([n, v, d]) => `<li><span>${n}</span><i><u style="width:${v / mx * 100}%"></u></i><b>${v}</b><small>${d}x</small></li>`).join('')}</ul>` : '<p class="note">Nenhuma série nesta semana ainda.</p>'}`;
 }
 function chart(p, u) {
   const W = 360, H = 190, L = 38, R = 14, T = 14, B = 26, vs = p.map(x => x.v);
-  let lo = Math.min(...vs), hi = Math.max(...vs);
+  let lo = Math.min(...vs), hi = Math.max(...vs); const flat = hi === lo;
   const raw = Math.max((hi - lo) / 3, 1), mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map(k => k * mag).find(k => k >= raw);
-  lo = Math.max(0, Math.floor(lo / st) * st - (hi === lo ? st : 0)); hi = Math.ceil(hi / st) * st + (hi === lo ? st : 0); if (hi <= lo) hi = lo + st;
+  lo = Math.max(0, Math.floor(lo / st) * st - (flat ? st : 0)); hi = Math.ceil(hi / st) * st + (flat ? st : 0); if (hi <= lo) hi = lo + st;
   const x = i => p.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (p.length - 1), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
   let grid = ''; for (let v = lo; v <= hi + 1e-9; v += st) grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 7}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
   const w = (W - L - R) / Math.max(1, p.length - 1), n = p.length - 1;
@@ -183,9 +185,10 @@ function vReady() {
   const p = PROGRAMS.find(x => x.id === ready);
   if (!p) return `${back('')}<h1 class="title">Treinos prontos</h1>
     <ul class="list">${PROGRAMS.map(x => `<li><button class="row" data-a="ready" data-v="${x.id}">${plate('x', String(x.w.length))}<span><strong>${x.name}</strong><small>${x.days}</small></span></button></li>`).join('')}</ul>
-    <p class="note">Exercícios escolhidos a partir do guia The Muscle Ladder, de Jeff Nippard. O guia não define treinos: a divisão, as séries, as repetições e os descansos são deste app. Ajuste ao seu nível e pare se sentir dor.</p>`;
+    <p class="note">De 6 a 9 exercícios por treino, com cada músculo treinado duas vezes por semana e 48 h de descanso entre elas.</p>
+    <p class="note">Exercícios escolhidos principalmente a partir do guia The Muscle Ladder, de Jeff Nippard. O guia não define treinos: a divisão, as séries, as repetições e os descansos são deste app. Ajuste ao seu nível e pare se sentir dor.</p>`;
   const lib = library(db.plans, db.sessions);
-  return `${back('list')}<h1 class="title">${p.name}</h1><p>${p.days}. ${p.about}</p>
+  return `${back('list')}<h1 class="title">${p.name}</h1><p>${p.about}</p><p class="note"><strong>${p.days}.</strong> ${p.week}. Cada músculo treina duas vezes, com pelo menos 48 h de descanso.</p>
     <button class="go pE" data-a="useprogram">Usar nas minhas fichas</button>
     ${p.w.map((w, i) => { const b = buildWorkout(w, lib); return `<section><h2>${LETTERS[i]}: ${b.name}</h2><ul class="exl">${b.exercises.map(e => `<li><details><summary><span>${e.name}</span><b>${e.sets} × ${e.min} a ${e.max}</b></summary><p>${tipFor(e.name)} Descanso de ${mmss(e.rest)}.</p></details></li>`).join('')}</ul>
       <div class="mini"><button data-a="savew" data-v="${i}">Salvar só este treino</button></div></section>`; }).join('')}`;
@@ -333,7 +336,9 @@ const actions = {
   },
   savew: v => {
     const w = buildWorkout(PROGRAMS.find(x => x.id === ready).w[v], library(db.plans, db.sessions));
-    if (custom().some(p => fold(p.name) === fold(w.name))) return toast('Você já tem um treino salvo com esse nome.');
+    const same = custom().filter(p => p.name.replace(/ \d+$/, '') === w.name.replace(/ \d+$/, '')), key = p => p.exercises.map(e => e.name).join();
+    if (same.some(p => key(p) === key(w))) return toast('Você já salvou este treino.');
+    if (same.some(p => p.name === w.name)) w.name += ' ' + (same.length + 1);
     db.plans.push({ id: 'x' + uid(), ...w }); save(); toast('Salvo. Ele aparece em Treinos salvos.');
   },
   swap: () => {
@@ -343,7 +348,7 @@ const actions = {
   addperson: () => {
     const name = $('#newp').value.trim(); if (!name) { toast('Digite o nome da pessoa.'); return $('#newp').focus(); }
     if (people.list.some(p => fold(p.name) === fold(name))) return toast('Já existe um perfil com esse nome.');
-    const id = uid(), d = { v: 1, plans: $('#copyp').checked ? db.plans : defaultPlans(), sessions: [], active: null };
+    const id = uid(), d = { v: 1, plans: $('#copyp').checked ? db.plans : starterPlans(), sessions: [], active: null };
     try { localStorage.setItem(keyOf(id), JSON.stringify(d)); } catch { return toast('Sem espaço para criar outro perfil.'); }
     people.list.push({ id, name }); switchTo(id); toast(`Perfil ${name} criado.`);
   },

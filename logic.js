@@ -3,30 +3,6 @@
 const GROUPS = ['Peito', 'Costas', 'Pernas', 'Ombros', 'Bíceps', 'Tríceps', 'Abdômen', 'Glúteos', 'Trapézio', 'Antebraço', 'Pescoço'];
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
-function defaultPlans() {
-  let n = 0;
-  const e = (name, group, sets, min, max, rest, inc) => ({ id: 'p' + (++n), name, group, sets, min, max, rest, inc });
-  return [
-    { id: 'A', name: 'Peito', exercises: [
-      e('Supino reto', 'Peito', 4, 6, 10, 120, 2), e('Supino inclinado com halteres', 'Peito', 3, 8, 12, 90, 2),
-      e('Crucifixo na máquina', 'Peito', 3, 10, 15, 60, 5), e('Crossover', 'Peito', 3, 12, 15, 60, 2.5)] },
-    { id: 'B', name: 'Costas', exercises: [
-      e('Puxada frontal', 'Costas', 4, 8, 12, 90, 5), e('Remada curvada', 'Costas', 4, 6, 10, 120, 2),
-      e('Remada baixa', 'Costas', 3, 8, 12, 90, 5), e('Pulldown', 'Costas', 3, 12, 15, 60, 2.5)] },
-    { id: 'C', name: 'Pernas', exercises: [
-      e('Agachamento livre', 'Pernas', 4, 6, 10, 150, 5), e('Leg press', 'Pernas', 3, 10, 12, 120, 10),
-      e('Cadeira extensora', 'Pernas', 3, 10, 15, 60, 5), e('Mesa flexora', 'Pernas', 4, 8, 12, 90, 5),
-      e('Panturrilha em pé', 'Pernas', 4, 10, 15, 60, 5)] },
-    { id: 'D', name: 'Ombros', exercises: [
-      e('Desenvolvimento com halteres', 'Ombros', 4, 6, 10, 120, 2), e('Elevação lateral', 'Ombros', 4, 10, 15, 60, 1),
-      e('Crucifixo inverso', 'Ombros', 3, 12, 15, 60, 5), e('Abdominal', 'Abdômen', 3, 12, 20, 45, 0)] },
-    { id: 'E', name: 'Bíceps e tríceps', exercises: [
-      e('Rosca direta', 'Bíceps', 3, 8, 12, 75, 2), e('Tríceps na corda', 'Tríceps', 3, 10, 12, 75, 2.5),
-      e('Rosca martelo', 'Bíceps', 3, 8, 12, 60, 2), e('Tríceps testa', 'Tríceps', 3, 8, 12, 75, 2),
-      e('Rosca Scott', 'Bíceps', 3, 10, 12, 60, 2)] },
-  ];
-}
-
 /* Catálogo para montar treinos: [grupo, descanso, mín., máx., subir kg, nomes]. */
 const CATALOG = [
   ['Peito', 90, 8, 12, 2, 'Supino reto|Supino inclinado|Supino declinado|Supino reto com halteres|Supino inclinado com halteres|Crucifixo com halteres'],
@@ -112,10 +88,27 @@ function nextPlan(all, sessions, since = 0) {
 function weekStart(t) {
   const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime();
 }
+/** Músculo principal: "Pernas" é grande demais para controlar descanso, então vira três. */
+function muscle({ name, group }) {
+  if (group !== 'Pernas') return group;
+  const n = fold(name);
+  return /panturrilha/.test(n) ? 'Panturrilha' : /flexora|nordica|romeno|stiff|bom dia/.test(n) ? 'Posterior' : /abdutora|adutora/.test(n) ? 'Quadril' : 'Quadríceps';
+}
+/** Por músculo: [nome, séries, em quantos dias]. */
 function setsByGroup(sessions, from) {
   const m = {};
-  for (const s of sessions) if (s.start >= from) for (const it of s.items) m[it.group] = (m[it.group] || 0) + it.sets.length;
-  return GROUPS.filter(g => m[g]).map(g => [g, m[g]]).sort((a, b) => b[1] - a[1]);
+  for (const s of sessions) if (s.start >= from) for (const it of s.items) {
+    const g = m[muscle(it)] ||= { n: 0, d: new Set() }; g.n += it.sets.length; g.d.add(new Date(s.start).toDateString());
+  }
+  return Object.entries(m).map(([g, x]) => [g, x.n, x.d.size]).sort((a, b) => b[1] - a[1]);
+}
+/** Músculos do treino ainda sem 48 h de descanso. Conta em dias (hoje ou ontem), para não
+ *  reclamar de quem treinou segunda às 19h e volta quarta às 18h. */
+function resting(exercises, sessions, now) {
+  const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 1);
+  const busy = new Set();
+  for (const s of sessions) if (s.start >= d.getTime()) for (const i of s.items) if (i.sets.length) busy.add(muscle(i));
+  return [...new Set(exercises.map(muscle))].filter(m => busy.has(m));
 }
 /** Confere um backup antes de aceitar; devolve null se não servir. */
 function normalize(d) {
@@ -142,4 +135,4 @@ function normalize(d) {
       sets: i.sets.filter(Boolean).map(x => ({ w: num(x.w, 0, 999, 0), r: int(x.r, 0, 200, 0) })) })) }));
   return { v: 1, plans, sessions, active: null, since: time(d.since), prev };
 }
-if (typeof module !== 'undefined') module.exports = { CATALOG, fold, library, fromItem, defaultPlans, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };
+if (typeof module !== 'undefined') module.exports = { LETTERS, muscle, resting, CATALOG, fold, library, fromItem, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };
