@@ -330,7 +330,7 @@ function vIncoming() {
   const { d, merge: m } = incoming, last = d.sessions.reduce((a, s) => Math.max(a, s.start), 0), sum = x => `${plural(x.plans.length, 'ficha', 'fichas')} e ${plural(x.sessions.length, 'treino registrado', 'treinos registrados')}`;
   const until = last ? `, o último em ${dstr(last, { day: 'numeric', month: 'long', year: 'numeric' })}` : '', cancel = '<button class="go alt" data-a="cancelbackup">Cancelar</button>';
   if (m) return `<h1 class="title">Importar histórico</h1><p>O arquivo tem <strong>${plural(d.sessions.length, 'treino registrado', 'treinos registrados')}</strong>${until}.</p>
-    <p class="note">${m.added ? `${plural(m.added, 'treino novo será somado', 'treinos novos serão somados')} aos ${db.sessions.length} que já estão aqui.` : 'Todos já estão no app, não há nada novo para somar.'}${m.added && m.repeated ? ` ${plural(m.repeated, 'repetido fica', 'repetidos ficam')} de fora.` : ''} Suas fichas não mudam, e a evolução é recalculada.</p>
+    <p class="note">${m.added ? `${plural(m.added, 'treino novo será somado', 'treinos novos serão somados')}. Seu histórico ficará com ${m.sessions.length} no total.` : 'Todos já estão no app, não há nada novo para somar.'}${m.added && m.repeated ? ` ${plural(m.repeated, 'repetido fica', 'repetidos ficam')} de fora.` : ''} Suas fichas não mudam, e a evolução é recalculada.</p>
     ${m.added ? `<button class="go pE" data-a="applybackup">Importar ${plural(m.added, 'treino', 'treinos')}</button>` : ''}${cancel}`;
   return `<h1 class="title">Restaurar backup</h1><p>O backup tem <strong>${sum(d)}</strong>${until}.</p>
     ${d.plans.length ? `<p class="note">Fichas: ${d.plans.map(p => esc(p.name)).join(', ')}.</p>` : ''}
