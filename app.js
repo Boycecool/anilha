@@ -35,15 +35,16 @@ const plan = id => db.plans.find(p => p.id === id);
 const place = id => db.plans.findIndex(p => p.id === id), pc = id => 'p' + (place(id) < 0 ? 'X' : 'ABCDE'[place(id) % 5]);
 const letter = (id, name = '') => { const i = place(id); return i >= 0 && i < 26 ? String.fromCharCode(65 + i) : ([...name.trim()][0] || 'T').toUpperCase(); };
 const plate = (id, name = '', cls = '') => `<span class="plate ${pc(id)} ${cls}" aria-hidden="true"><b>${esc(letter(id, name))}</b></span>`;
-const setTxt = s => s.w ? `${fmt(s.w)} × ${s.r}` : `${s.r} rep.`;
+const setTxt = (s, name) => { const u = unitOf(name).short; return s.w ? `${fmt(s.w)} × ${s.r}${u === 'rep.' ? '' : ' ' + u}` : `${s.r} ${u}`; };
 
 /* ---------- telas ---------- */
 function render(keep) {
-  const y = scrollY, inWorkout = tab === 'treino' && db.active;
+  const chips = $('.chips'), cx = chips ? chips.scrollLeft : 0, y = scrollY, inWorkout = tab === 'treino' && db.active;
   $('#view').innerHTML = pick ? vPick() : tab === 'treino' ? (db.active ? vWorkout() : vHome()) : tab === 'fichas' ? (sub ? vPlan() : vPlans()) : tab === 'evolucao' ? vProgress() : (sub ? vSession() : vHistory());
   $('#tabs').innerHTML = [['treino', 'Treino'], ['fichas', 'Fichas'], ['evolucao', 'Evolução'], ['historico', 'Histórico']]
     .map(([k, l]) => `<button data-a="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   document.body.classList.toggle('working', !!inWorkout);
+  if (pick && keep) $('.chips').scrollLeft = cx;
   scrollTo(0, keep ? y : 0);
   tick();
 }
@@ -84,8 +85,8 @@ function vItem(it, i, open) {
   return `<article class="ex open ${pc(db.active.plan)}">${head}
     <p class="tip ${it.kind}">${esc(it.tip)}</p>${tipFor(it.name) ? `<details class="how"><summary>Como fazer</summary><p>${tipFor(it.name)}</p></details>` : ''}
     <ol class="sets">${it.sets.map((s, k) => `<li><button data-a="pick" data-v="${k}" class="${s.done ? 'done' : ''}" ${k === db.active.cur ? 'aria-current="true"' : ''}>
-      <span>Série ${k + 1}</span><b data-set="${k}">${s.w == null ? '–' : setTxt(s)}</b><small>${it.prev[k] ? 'antes ' + setTxt(it.prev[k]) : ''}</small><em>${s.done ? 'Feita' : ''}</em></button></li>`).join('')}</ol>
-    ${c ? `<div class="edit">${bw ? '' : step('w', 'kg', c.w, 'decimal')}${step('r', 'repetições', c.r, 'numeric')}</div>
+      <span>Série ${k + 1}</span><b data-set="${k}">${s.w == null ? '–' : setTxt(s, it.name)}</b><small>${it.prev[k] ? 'antes ' + setTxt(it.prev[k], it.name) : ''}</small><em>${s.done ? 'Feita' : ''}</em></button></li>`).join('')}</ol>
+    ${c ? `<div class="edit">${bw ? '' : step('w', 'kg', c.w, 'decimal')}${step('r', unitOf(it.name).label, c.r, 'numeric')}</div>
     <button class="go ${pc(db.active.plan)}" data-a="done">${c.done ? 'Salvar série ' : 'Concluir série '}${db.active.cur + 1}</button>` : ''}
     <div class="mini"><button data-a="addset">Mais uma série</button>${it.sets.length > 1 ? '<button data-a="delset">Tirar última</button>' : ''}<button data-a="rmitem">Tirar exercício</button>${swapOf(it) ? `<button data-a="swap">Trocar por ${swapOf(it)}</button>` : ''}</div></article>`;
 }
@@ -120,12 +121,12 @@ function vProgress() {
   if (!idx.has(chartEx)) chartEx = idx.keys().next().value;
   const h = historyOf(db.sessions, chartEx), bw = h.every(x => topW(x.sets) === 0);
   const pts = h.map(x => ({ t: x.date, v: bw ? Math.max(...x.sets.map(s => s.r)) : topW(x.sets), sets: x.sets }));
-  const best = pts.reduce((a, p) => p.v > a.v ? p : a), u = bw ? 'rep.' : 'kg', g = setsByGroup(db.sessions, weekStart(Date.now())), mx = Math.max(1, ...g.map(x => x[1]));
+  const best = pts.reduce((a, p) => p.v > a.v ? p : a), un = unitOf(idx.get(chartEx)), u = bw ? un.short : 'kg', g = setsByGroup(db.sessions, weekStart(Date.now())), mx = Math.max(1, ...g.map(x => x[1]));
   return `<h1 class="title">Evolução</h1>
     <label class="wide">Exercício<select data-k="chart">${[...idx].map(([k, n]) => `<option value="${esc(k)}" ${k === chartEx ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     <div class="rec"><b>${fmt(best.v)} ${u}</b><span>Recorde, em ${dstr(best.t)}</span></div>
-    <h2>${bw ? 'Mais repetições em uma série' : 'Maior carga por treino (kg)'}</h2>${chart(pts.slice(-20), u)}
-    <details><summary>Ver todos os registros</summary><table><tbody>${[...pts].reverse().map(p => `<tr><th scope="row">${dstr(p.t, { day: '2-digit', month: '2-digit', year: '2-digit' })}</th><td>${p.sets.map(setTxt).join(' / ')}</td></tr>`).join('')}</tbody></table></details>
+    <h2>${bw ? `Mais ${un.label} em uma série` : 'Maior carga por treino (kg)'}</h2>${chart(pts.slice(-20), u)}
+    <details><summary>Ver todos os registros</summary><table><tbody>${[...pts].reverse().map(p => `<tr><th scope="row">${dstr(p.t, { day: '2-digit', month: '2-digit', year: '2-digit' })}</th><td>${p.sets.map(s => setTxt(s, idx.get(chartEx))).join(' / ')}</td></tr>`).join('')}</tbody></table></details>
     <h2>Séries e frequência na semana</h2>${g.length ? `<ul class="bars">${g.map(([n, v, d]) => `<li><span>${n}</span><i><u style="width:${v / mx * 100}%"></u></i><b>${v}</b><small>${d}x</small></li>`).join('')}</ul>` : '<p class="note">Nenhuma série nesta semana ainda.</p>'}`;
 }
 function chart(p, u) {
@@ -151,7 +152,7 @@ function vSession() {
   const vol = s.items.reduce((a, i) => a + i.sets.reduce((b, x) => b + x.w * x.r, 0), 0);
   return `<header class="bar"><button class="ghost" data-a="back">Voltar</button>${plate(s.plan, s.name)}</header><h1 class="title">${esc(s.name)}</h1>
     <p class="note">${dstr(s.start, { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.max(1, Math.round((s.end - s.start) / 6e4))} min${vol ? `, ${fmt(Math.round(vol))} kg no total` : ''}</p>
-    <table><tbody>${s.items.map(i => `<tr><th scope="row">${esc(i.name)}</th><td>${i.sets.map(setTxt).join('<br>')}</td></tr>`).join('')}</tbody></table>
+    <table><tbody>${s.items.map(i => `<tr><th scope="row">${esc(i.name)}</th><td>${i.sets.map(s => setTxt(s, i.name)).join('<br>')}</td></tr>`).join('')}</tbody></table>
     <div class="mini"><button data-a="rmsession">Apagar este treino</button></div>`;
 }
 
@@ -166,19 +167,27 @@ const target = () => tab === 'treino' ? db.active.items.map(i => ({ id: i.ex, na
 function openPick() {
   const has = target();
   pick = { q: '', g: '', sel: [], lib: library(db.plans, db.sessions).filter(e => !has.some(h => h.id === e.id || fold(h.name) === fold(e.name))) };
+  const alias = new Map(CATALOG.map(e => [fold(e.name), e.alias]));
+  pick.text = new Map(pick.lib.map(e => [e, fold(`${e.name} ${alias.get(fold(e.name)) || ''} ${e.group}`)]));
   render();
 }
 function vPick() {
   return `<header class="bar"><button class="ghost" data-a="closepick">Voltar</button></header><h1 class="title">Escolha os exercícios</h1>
-    <label class="wide">Buscar ou criar<input id="q" type="search" maxlength="60" autocomplete="off" value="${esc(pick.q)}"></label>
+    <label class="wide">Buscar ou criar<input id="q" type="search" placeholder="Ex.: supino, polia, graviton" maxlength="60" autocomplete="off" value="${esc(pick.q)}"></label>
     <div class="chips" role="group" aria-label="Grupo muscular">${GROUPS.map(g => `<button data-a="group" data-v="${g}" aria-pressed="${pick.g === g}">${g}</button>`).join('')}</div>
     <div id="plist">${pickList()}</div>${pick.sel.length ? `<div class="dock"><button class="go pE" data-a="addsel">Adicionar ${plural(pick.sel.length, 'exercício', 'exercícios')}</button></div>` : ''}`;
 }
 function pickList() {
-  const q = fold(pick.q), l = pick.lib.filter(e => (!pick.g || e.group === pick.g) && fold(e.name).includes(q));
+  const q = fold(pick.q), words = q.split(/\s+/).filter(Boolean);
+  const l = pick.lib.filter(e => (!pick.g || e.group === pick.g) && words.every(w => pick.text.get(e).includes(w)));
+  // Primeiro os nomes que começam com a busca, depois os que a contêm, por fim os apelidos.
+  const rank = e => { const n = fold(e.name); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : words.every(w => n.includes(w)) ? 2 : 3; };
+  if (q) l.sort((a, b) => rank(a) - rank(b));
   const exists = [...pick.lib, ...target()].some(e => fold(e.name) === q);
-  return `<ul class="list">${l.map(e => { const n = pick.sel.indexOf(e) + 1; return `<li><button class="opt" data-a="toggle" data-v="${esc(e.id)}" aria-pressed="${!!n}"><span>${esc(e.name)}<small>${e.group}</small></span><b>${n || ''}</b></button></li>`; }).join('')}</ul>
-    ${q && !exists ? `<div class="mini"><button data-a="create">Criar "${esc(pick.q.trim())}"${pick.g ? ' em ' + pick.g : ''}</button></div>` : !l.length ? '<p class="note">Nada encontrado neste grupo, ou já está no treino.</p>' : ''}`;
+  const row = e => { const n = pick.sel.indexOf(e) + 1; return `<li><button class="opt" data-a="toggle" data-v="${esc(e.id)}" aria-pressed="${!!n}"><span>${esc(e.name)}${q ? `<small>${e.group}</small>` : ''}</span><b>${n || ''}</b></button></li>`; };
+  const lists = q || pick.g ? `<ul class="list">${l.map(row).join('')}</ul>` : GROUPS.map(g => [g, l.filter(e => e.group === g)]).filter(x => x[1].length).map(([g, x]) => `<h2>${g}</h2><ul class="list">${x.map(row).join('')}</ul>`).join('');
+  return `<p class="note">${plural(l.length, 'exercício', 'exercícios')}</p>${lists}
+    ${q && !exists ? `<div class="mini"><button data-a="create">Criar "${esc(pick.q.trim())}"${pick.g ? ' em ' + pick.g : ''}</button></div>` : !l.length ? '<p class="note">Nada encontrado neste grupo, ou já está na ficha.</p>' : ''}`;
 }
 
 /* ---------- treino ---------- */
@@ -198,7 +207,7 @@ function setVal(f, v) {
   s[f] = v;
   // Mudou a carga: as séries seguintes que tinham a mesma carga acompanham.
   if (f === 'w') for (let k = a.cur + 1; k < it.sets.length; k++) if (!it.sets[k].done && (it.sets[k].w == null || it.sets[k].w === old)) it.sets[k].w = v;
-  it.sets.forEach((x, k) => { const e = $(`[data-set="${k}"]`); if (e) e.textContent = x.w == null ? '–' : setTxt(x); });
+  it.sets.forEach((x, k) => { const e = $(`[data-set="${k}"]`); if (e) e.textContent = x.w == null ? '–' : setTxt(x, it.name); });
   save();
 }
 function complete() {
@@ -304,14 +313,14 @@ const actions = {
   create: () => {
     if (!pick.g) return toast('Escolha antes o grupo muscular.');
     const e = { id: uid(), name: pick.q.trim(), group: pick.g, sets: 3, min: 8, max: 12, rest: 90, inc: 2 };
-    pick.lib.unshift(e); pick.sel.push(e); pick.q = ''; render(true);
+    pick.lib.unshift(e); pick.text.set(e, fold(e.name + ' ' + e.group)); pick.sel.push(e); pick.q = ''; render(true);
   },
   addsel: () => {
     const sel = pick.sel; pick = null;
     if (tab === 'treino') {
       const a = db.active, n = a.items.length; a.items.push(...sel.map(mkItem));
       if (a.open < 0 || a.cur < 0) { a.open = n; a.cur = 0; }
-    } else plan(sub).exercises.push(...sel.map(e => ({ ...e })));
+    } else plan(sub).exercises.push(...sel.map(({ alias, ...e }) => e));
     save(); render();
   },
   rmitem: () => {
@@ -323,7 +332,7 @@ const actions = {
   pick: v => { db.active.cur = +v; save(); render(true); },
   step: (v, b) => {
     const f = b.dataset.f, it = item(), s = it.sets[db.active.cur];
-    setVal(f, f === 'w' ? num((s.w || 0) + v * it.inc, 0, 999, 0) : num(s.r + +v, 0, 200, 0));
+    setVal(f, f === 'w' ? num((s.w || 0) + v * it.inc, 0, 999, 0) : num(s.r + v * unitOf(it.name).step, 0, 200, 0));
     $('#f-' + f).value = String(s[f]).replace('.', ',');
   },
   addset: () => { const a = db.active, it = item(), l = it.sets[it.sets.length - 1]; if (it.sets.length < 12) { it.sets.push({ w: l.w, r: l.r, done: false }); a.cur = it.sets.findIndex(s => !s.done); save(); render(true); } },

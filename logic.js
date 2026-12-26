@@ -1,37 +1,21 @@
 'use strict';
+if (typeof require === 'function' && typeof GROUPS === 'undefined') Object.assign(globalThis, require('./exercicios.js')); // só nos testes
 // Regras de treino, sem tela: testadas em test.js.
-const GROUPS = ['Peito', 'Costas', 'Pernas', 'Ombros', 'Bíceps', 'Tríceps', 'Abdômen', 'Glúteos', 'Trapézio', 'Antebraço', 'Pescoço'];
 
-/* Catálogo para montar treinos: [grupo, descanso, mín., máx., subir kg, nomes]. */
-const CATALOG = [
-  ['Peito', 90, 8, 12, 2, 'Supino reto|Supino inclinado|Supino declinado|Supino reto com halteres|Supino inclinado com halteres|Crucifixo com halteres'],
-  ['Peito', 120, 8, 12, 5, 'Supino na máquina'], ['Peito', 60, 10, 15, 5, 'Crucifixo na máquina|Crossover'], ['Peito', 60, 8, 20, 0, 'Flexão de braço'],
-  ['Costas', 90, 8, 12, 5, 'Puxada frontal|Puxada com triângulo|Remada baixa|Remada na máquina|Pulldown'],
-  ['Costas', 120, 6, 10, 2, 'Remada cavalinho com apoio|Remada Pendlay com déficit|Remada curvada|Remada unilateral|Remada cavalinho'], ['Costas', 120, 5, 12, 0, 'Barra fixa|Barra fixa neutra'], ['Costas', 150, 5, 8, 5, 'Levantamento terra'],
-  ['Pernas', 120, 8, 12, 5, 'Agachamento livre|Agachamento no Smith|Hack|Leg press|Stiff|Agachamento frontal'], ['Glúteos', 120, 8, 12, 5, 'Elevação pélvica|Afundo com barra'],
-  ['Pernas', 120, 8, 12, 2, 'Bom dia com barra'], ['Pernas', 150, 6, 10, 5, 'Levantamento terra romeno'], ['Pernas', 120, 4, 10, 0, 'Flexão nórdica'],
-  ['Pernas', 90, 10, 12, 2, 'Afundo|Agachamento búlgaro|Passada'],
-  ['Pernas', 60, 10, 15, 5, 'Cadeira extensora|Mesa flexora|Cadeira flexora|Cadeira abdutora|Cadeira adutora|Panturrilha em pé|Panturrilha sentado|Panturrilha no leg press'],
-  ['Ombros', 90, 8, 12, 2, 'Desenvolvimento com halteres|Desenvolvimento com barra|Desenvolvimento na máquina|Remada alta'],
-  ['Ombros', 60, 10, 15, 1, 'Elevação lateral|Elevação frontal|Crucifixo inverso|Face pull|Elevação lateral apoiada no banco'], ['Ombros', 60, 12, 20, 2.5, 'Elevação lateral na polia|Elevação posterior na polia'],
-  ['Trapézio', 90, 10, 15, 5, 'Encolhimento|Encolhimento com barra hexagonal|Encolhimento com pegada aberta'],
-  ['Antebraço', 60, 12, 20, 1, 'Rosca de punho|Rosca de punho inversa|Rolo de punho'], ['Pescoço', 60, 15, 20, 1, 'Flexão de pescoço|Extensão de pescoço'],
-  ['Bíceps', 60, 8, 12, 2, 'Rosca direta|Rosca alternada|Rosca martelo|Rosca Scott|Rosca concentrada|Rosca na polia'],
-  ['Bíceps', 60, 10, 15, 2.5, 'Rosca bayesiana'], ['Bíceps', 60, 15, 20, 1, 'Rosca Scott com halter'], ['Tríceps', 75, 10, 15, 2.5, 'Tríceps francês na polia'],
-  ['Tríceps', 60, 8, 12, 2.5, 'Tríceps na corda|Tríceps na barra|Tríceps testa|Tríceps francês|Supino fechado'], ['Tríceps', 90, 6, 15, 0, 'Mergulho no banco|Paralelas'],
-  ['Abdômen', 45, 12, 20, 0, 'Abdominal|Abdominal infra|Elevação de pernas|Abdominal bicicleta'], ['Abdômen', 45, 10, 15, 5, 'Abdominal na polia'], ['Abdômen', 60, 10, 15, 2.5, 'Abdominal com anilha'],
-].flatMap(([group, rest, min, max, inc, l]) => l.split('|').map(name => ({ id: 'c-' + fold(name).replace(/ /g, '-'), name, group, sets: 3, min, max, rest, inc })));
-function fold(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
-
+/** Unidade das "repetições", tirada do fim do nome: "Prancha (segundos)". */
+function unitOf(name) {
+  const m = /\((segundos|minutos|metros)\)$/.exec(name || '');
+  return m ? { label: m[1], short: { segundos: 's', minutos: 'min', metros: 'm' }[m[1]], step: m[1] === 'minutos' ? 1 : 5 } : { label: 'repetições', short: 'rep.', step: 1 };
+}
 /** Exercícios disponíveis: os das fichas, os do histórico e os do catálogo, um por nome.
  *  A ordem importa: quem já tem histórico mantém o mesmo id, e com ele as cargas. */
 function library(plans, sessions) {
   const ids = new Set(), names = new Set(), out = [];
   const add = e => { const n = fold(e.name); if (ids.has(e.id) || names.has(n)) return; ids.add(e.id); names.add(n); out.push(e); };
   for (const p of plans) p.exercises.forEach(add);
-  for (const s of [...sessions].sort((a, b) => b.start - a.start)) for (const i of s.items) if (i.sets.length) add(fromItem(i));
+  for (const s of [...sessions].sort((a, b) => b.start - a.start)) for (const i of s.items) if (i.sets.length) add({ ...fromItem(i), group: muscle(i) });
   CATALOG.forEach(add);
-  return out.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  return out.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || a.name.localeCompare(b.name, 'pt-BR'));
 }
 /** Recria a configuração de um exercício a partir do que foi feito. */
 function fromItem(i) {
@@ -58,8 +42,8 @@ const reps = sets => sets.reduce((a, s) => a + s.r, 0);
 
 /** Progressão dupla: primeiro ganha repetições dentro da faixa, depois sobe a carga. */
 function suggest(ex, hist) {
-  const bw = !ex.inc;
-  if (!hist.length) return { kind: 'new', text: bw ? `Faça de ${ex.min} a ${ex.max} repetições.` : `Primeira vez: escolha uma carga para ${ex.min} a ${ex.max} repetições.`,
+  const bw = !ex.inc, u = unitOf(ex.name), un = u.label, more = u.step > 1 || un === 'minutos' ? `alguns ${un} a mais` : 'uma repetição a mais';
+  if (!hist.length) return { kind: 'new', text: bw ? `Faça de ${ex.min} a ${ex.max} ${un}.` : `Primeira vez: escolha uma carga para ${ex.min} a ${ex.max} ${un}.`,
     sets: Array.from({ length: ex.sets }, () => ({ w: bw ? 0 : null, r: ex.min })) };
   const last = hist[hist.length - 1].sets;
   const at = i => last[Math.min(i, last.length - 1)];
@@ -73,7 +57,7 @@ function suggest(ex, hist) {
     if (rec.every(x => topW(x) <= topW(base) && reps(x) <= reps(base)))
       return { kind: 'stuck', text: bw ? 'Sem avanço há 3 treinos. Reveja descanso e sono.' : 'Sem avanço há 3 treinos. Experimente baixar uns 10% e subir de novo.', sets: mk(s => ({ w: s.w, r: s.r })) };
   }
-  return { kind: 'keep', text: bw ? `Tente uma repetição a mais, até ${ex.max}.` : `Mantenha a carga e busque uma repetição a mais, até ${ex.max}.`, sets: mk(s => ({ w: s.w, r: s.r })) };
+  return { kind: 'keep', text: bw ? `Tente ${more}, até ${ex.max}.` : `Mantenha a carga e busque ${more}, até ${ex.max}.`, sets: mk(s => ({ w: s.w, r: s.r })) };
 }
 
 /** Próxima ficha, na ordem em que elas estão na lista. */
@@ -89,7 +73,7 @@ function weekStart(t) {
 function muscle({ name, group }) {
   if (group !== 'Pernas') return group;
   const n = fold(name);
-  return /panturrilha/.test(n) ? 'Panturrilha' : /flexora|nordica|romeno|stiff|bom dia/.test(n) ? 'Posterior' : /abdutora|adutora/.test(n) ? 'Quadril' : 'Quadríceps';
+  return /panturrilha/.test(n) ? 'Panturrilha' : /flexora|nordica|romeno|stiff|bom dia/.test(n) ? 'Posterior' : /abdutora/.test(n) ? 'Glúteos' : /adutora/.test(n) ? 'Adutores' : 'Quadríceps';
 }
 /** Por músculo: [nome, séries, em quantos dias]. */
 function setsByGroup(sessions, from) {
@@ -105,7 +89,7 @@ function resting(exercises, sessions, now) {
   const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 1);
   const busy = new Set();
   for (const s of sessions) if (s.start >= d.getTime()) for (const i of s.items) if (i.sets.length) busy.add(muscle(i));
-  return [...new Set(exercises.map(muscle))].filter(m => busy.has(m));
+  return [...new Set(exercises.map(muscle))].filter(m => m !== 'Cardio' && busy.has(m));
 }
 /* Assinaturas das fichas prontas que o app já trouxe. Na migração, as que ninguém editou saem. */
 const PRESETS = new Set('109eu7r 1boca94 1t86h77 1qzghge 1mo8p2n wifxn6 1oklygr 13h6zl1 zpzotw qvv3jw 1j53ahk 1bzt5et 126urg7 1nur87u 1k1tjzv 1plre59 lwd4y0 bi13ga 1s8wcyx 6az4xv 1jt0wug 1uizpk3 6n9qz7 13nxtn2 1qstr1x 19msspk 1oodh9b 1mnh5zw 4t619d q51yhf m8lpli 1sg641c 1vtfesj izr0j2 dl69g 1s31tld 1lqy6k0 egbm1g 1ji6kph 17wc2q 1nna904 ce8k27 1iwefn'.split(' '));
@@ -117,16 +101,16 @@ function signature(p) {
 /** Confere dados salvos ou um backup, de qualquer versão; devolve null se não servir. */
 function normalize(d) {
   if (!d || !Array.isArray(d.plans) || !Array.isArray(d.sessions)) return null;
-  const str = (v, m) => String(v ?? '').slice(0, m), grp = g => GROUPS.includes(g) ? g : GROUPS[0], seen = new Set();
+  const str = (v, m) => String(v ?? '').slice(0, m), grp = x => { const g = muscle(x); return GROUPS.includes(g) ? g : GROUPS[0]; }, seen = new Set();
   const normPlans = l => l.filter(p => p && p.id).map(p => ({ id: str(p.id, 40), name: str(p.name, 40) || 'Ficha', exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
     const min = int(x.min, 1, 100, 8);
-    return { id: str(x.id, 40), name: str(x.name, 60) || 'Exercício', group: grp(x.group), sets: int(x.sets, 1, 12, 3), min,
+    return { id: str(x.id, 40), name: str(x.name, 60) || 'Exercício', group: grp({ name: str(x.name, 60), group: x.group }), sets: int(x.sets, 1, 12, 3), min,
       max: Math.max(min, int(x.max, 1, 100, 12)), rest: int(x.rest, 0, 600, 90), inc: num(x.inc, 0, 50, 2) };
   }) }));
   let plans = normPlans(d.plans);
   const sessions = d.sessions.filter(s => s && s.plan && Number.isFinite(s.start) && Array.isArray(s.items)).map(s => ({
     id: str(s.id, 40) || 's' + s.start, plan: str(s.plan, 40), name: str(s.name, 40) || 'Treino', start: s.start, end: Number.isFinite(s.end) ? s.end : s.start,
-    items: s.items.filter(i => i && Array.isArray(i.sets)).map(i => ({ ex: str(i.ex, 40), name: str(i.name, 60), group: grp(i.group),
+    items: s.items.filter(i => i && Array.isArray(i.sets)).map(i => ({ ex: str(i.ex, 40), name: str(i.name, 60), group: grp({ name: str(i.name, 60), group: i.group }),
       sets: i.sets.filter(Boolean).map(x => ({ w: num(x.w, 0, 999, 0), r: int(x.r, 0, 200, 0) })) })) }));
   if (d.v !== 2) {
     const own = p => p.exercises.length && !PRESETS.has(signature(p));
@@ -138,4 +122,4 @@ function normalize(d) {
   plans = plans.filter(p => !seen.has(p.id) && seen.add(p.id));
   return { v: 2, plans, sessions, active: null };
 }
-if (typeof module !== 'undefined') module.exports = { PRESETS, signature, muscle, resting, CATALOG, fold, library, fromItem, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };
+if (typeof module !== 'undefined') module.exports = { unitOf, PRESETS, signature, muscle, resting, library, fromItem, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };

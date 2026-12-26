@@ -1,5 +1,5 @@
 // node test.js
-const a = require('assert'), L = require('./logic.js');
+const a = require('assert'), X = require('./exercicios.js'), L = { ...require('./logic.js'), CATALOG: X.CATALOG };
 // Fichas de exemplo só para os testes
 function defaultPlans() {
   let n = 0;
@@ -58,7 +58,6 @@ a.deepEqual(m.plans.map(p => p.id), ['B', 'xm']); a.equal(m.sessions.length, 2);
 m = L.normalize({ v: 1, plans: P, sessions: [], prev: { plans: edited } }); a.deepEqual(m.plans.map(p => p.id), ['ant-B']);
 a.equal(L.normalize({ v: 2, plans: P, sessions: [] }).plans.length, 5, 'na versão 2 nada é removido');
 // dicas e trocas
-Object.assign(global, { CATALOG: L.CATALOG, fold: L.fold });
 const R = require('./tips.js'), names = new Set(L.CATALOG.map(e => e.name));
 for (const n of [...R.SWAPS.flat(), ...Object.keys(R.TIPS)]) a(names.has(n), n);
 a.equal(new Set(R.SWAPS.flat()).size, R.SWAPS.length * 2);
@@ -66,4 +65,12 @@ a.equal(R.exByName('Panturrilha em pé', 4, lib).id, P[2].exercises[4].id, 'reap
 const now = new Date(2026, 11, 23, 18).getTime(), did = h => [{ start: now - h * 36e5, items: [{ name: 'Hack', group: 'Pernas', sets: [{ w: 1, r: 1 }] }] }];
 const hk = [{ name: 'Hack', group: 'Pernas' }], fx = [{ name: 'Cadeira flexora', group: 'Pernas' }];
 a.deepEqual(L.resting(hk, did(24), now), ['Quadríceps']); a.deepEqual(L.resting(hk, did(47), now), []); a.deepEqual(L.resting(fx, did(24), now), []);
+// catálogo
+a(L.CATALOG.length > 450); a.equal(new Set(L.CATALOG.map(e => X.fold(e.name))).size, L.CATALOG.length);
+for (const e of L.CATALOG) a(e.name && e.id.length <= 40 && e.name.length <= 60 && X.GROUPS.includes(e.group) && e.min <= e.max && e.max <= 200, e.name);
+for (const g of X.GROUPS) a(L.CATALOG.some(e => e.group === g), g);
+a.deepEqual(L.unitOf('Prancha (segundos)').short, 's'); a.equal(L.unitOf('Supino').short, 'rep.');
+a(/20 a 60 segundos/.test(L.suggest({ name: 'Prancha (segundos)', sets: 3, min: 20, max: 60, inc: 0 }, []).text));
+m = L.normalize({ v: 2, plans: [], sessions: [{ ...ses, items: [{ ex: 'k', name: 'Mesa flexora', group: 'Pernas', sets: [{ w: 1, r: 1 }] }, { ex: 'y', name: 'Meu leg', group: 'Pernas', sets: [{ w: 1, r: 1 }] }] }] });
+a.deepEqual(m.sessions[0].items.map(i => i.group), ['Posterior', 'Quadríceps'], 'Pernas vira músculo');
 console.log('ok');

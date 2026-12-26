@@ -4,6 +4,8 @@ Caderno de musculação para iPhone, em HTML, CSS e JavaScript puros. Cada pesso
 
 As dicas de execução e os exercícios equivalentes (`tips.js`) partem do guia *The Muscle Ladder*, de Jeff Nippard, sem vínculo com o autor.
 
+O catálogo (`exercicios.js`) foi conferido com a base aberta [free-exercise-db](https://github.com/yuhonas/free-exercise-db).
+
 **Publicar:** Settings > Pages > Deploy from a branch > `main` / `(root)`.
 **Instalar:** abra o endereço no Safari > Compartilhar > Adicionar à Tela de Início. Registre os treinos pelo ícone instalado, porque o Safari guarda os dados separadamente.
 **Atualizar:** ao mudar qualquer arquivo, aumente `VERSION` em `sw.js`.
