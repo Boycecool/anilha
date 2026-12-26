@@ -14,7 +14,7 @@ function parse(raw) {
 function load() {
   const raw = localStorage.getItem(KEY), d = raw ? parse(raw) : migrate();
   if (raw && !d) localStorage.setItem(KEY + '.corrompido', raw);
-  return d || { v: 2, plans: [], sessions: [], active: null };
+  return d || { v: 2, plans: [], sessions: [], custom: [], active: null };
 }
 /** Traz os dados da versão 1, que tinha perfis. Os originais ficam guardados, sem uso. */
 function migrate() {
@@ -44,7 +44,7 @@ function render(keep) {
   $('#tabs').innerHTML = [['treino', 'Treino'], ['fichas', 'Fichas'], ['evolucao', 'Evolução'], ['historico', 'Histórico']]
     .map(([k, l]) => `<button data-a="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   document.body.classList.toggle('working', !!inWorkout);
-  if (pick && keep) $('.chips').scrollLeft = cx;
+  if (pick && !pick.form && keep) $('.chips').scrollLeft = cx;
   scrollTo(0, keep ? y : 0);
   tick();
 }
@@ -166,15 +166,32 @@ function swapOf(it) {
 const target = () => tab === 'treino' ? db.active.items.map(i => ({ id: i.ex, name: i.name })) : plan(sub).exercises;
 function openPick() {
   const has = target();
-  pick = { q: '', g: '', sel: [], lib: library(db.plans, db.sessions).filter(e => !has.some(h => h.id === e.id || fold(h.name) === fold(e.name))) };
+  pick = { q: '', g: '', sel: [], lib: library(db.plans, db.sessions, db.custom).filter(e => !has.some(h => h.id === e.id || fold(h.name) === fold(e.name))) };
   const alias = new Map(CATALOG.map(e => [fold(e.name), e.alias]));
   pick.text = new Map(pick.lib.map(e => [e, fold(`${e.name} ${alias.get(fold(e.name)) || ''} ${e.group}`)]));
   render();
 }
+const UNITS = ['repetições', 'segundos', 'minutos', 'metros'], bare = n => n.replace(/ \((segundos|minutos|metros)\)$/, '');
+const mine = e => db.custom.some(c => c.id === e.id);
+/** Formulário para criar ou editar um exercício próprio. */
+function vForm(f) {
+  const opt = (l, v) => l.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join(''), n = (k, l, v, m = 'numeric') => `<label>${l}<input id="x-${k}" inputmode="${m}" autocomplete="off" value="${String(v).replace('.', ',')}"></label>`;
+  return `<header class="bar"><button class="ghost" data-a="closeform">Voltar</button></header><h1 class="title">${f.id ? 'Editar exercício' : 'Criar exercício'}</h1>
+    <label class="wide">Nome<input id="x-name" maxlength="45" autocomplete="off" value="${esc(bare(f.name))}"></label>
+    <label class="wide">Músculo principal<select id="x-group">${f.group ? '' : '<option value="">Escolha</option>'}${opt(GROUPS, f.group)}</select></label>
+    <label class="wide">Carga<select id="x-load"><option value="1">Com peso (kg)</option><option value="0" ${f.inc ? '' : 'selected'}>Peso do corpo, sem kg</option></select></label>
+    <label class="wide">Contar em<select id="x-unit">${opt(UNITS, unitOf(f.name).label)}</select></label>
+    <div class="grid">${n('sets', 'Séries', f.sets)}${n('min', 'Mínimo', f.min)}${n('max', 'Máximo', f.max)}${n('rest', 'Descanso (s)', f.rest)}${n('inc', 'Subir (kg)', f.inc || 2, 'decimal')}</div>
+    <p class="note">Mínimo e máximo valem para cada série. "Subir" é quanto o app aumenta quando você fecha todas as séries no máximo.</p>
+    <button class="go pE" data-a="saveform">${f.id ? 'Salvar alterações' : 'Criar exercício'}</button>
+    ${f.id ? '<div class="mini"><button data-a="rmform">Apagar da lista</button></div>' : ''}`;
+}
 function vPick() {
+  if (pick.form) return vForm(pick.form);
   return `<header class="bar"><button class="ghost" data-a="closepick">Voltar</button></header><h1 class="title">Escolha os exercícios</h1>
     <label class="wide">Buscar ou criar<input id="q" type="search" placeholder="Ex.: supino, polia, graviton" maxlength="60" autocomplete="off" value="${esc(pick.q)}"></label>
     <div class="chips" role="group" aria-label="Grupo muscular">${GROUPS.map(g => `<button data-a="group" data-v="${g}" aria-pressed="${pick.g === g}">${g}</button>`).join('')}</div>
+    <button class="go alt" data-a="newform">Criar exercício do zero</button>
     <div id="plist">${pickList()}</div>${pick.sel.length ? `<div class="dock"><button class="go pE" data-a="addsel">Adicionar ${plural(pick.sel.length, 'exercício', 'exercícios')}</button></div>` : ''}`;
 }
 function pickList() {
@@ -184,10 +201,10 @@ function pickList() {
   const rank = e => { const n = fold(e.name); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : words.every(w => n.includes(w)) ? 2 : 3; };
   if (q) l.sort((a, b) => rank(a) - rank(b));
   const exists = [...pick.lib, ...target()].some(e => fold(e.name) === q);
-  const row = e => { const n = pick.sel.indexOf(e) + 1; return `<li><button class="opt" data-a="toggle" data-v="${esc(e.id)}" aria-pressed="${!!n}"><span>${esc(e.name)}${q ? `<small>${e.group}</small>` : ''}</span><b>${n || ''}</b></button></li>`; };
-  const lists = q || pick.g ? `<ul class="list">${l.map(row).join('')}</ul>` : GROUPS.map(g => [g, l.filter(e => e.group === g)]).filter(x => x[1].length).map(([g, x]) => `<h2>${g}</h2><ul class="list">${x.map(row).join('')}</ul>`).join('');
+  const row = e => { const n = pick.sel.indexOf(e) + 1; return `<li class="pickrow">${mine(e) ? `<button class="ghost" data-a="editform" data-v="${esc(e.id)}" aria-label="Editar ${esc(e.name)}">Editar</button>` : ''}<button class="opt" data-a="toggle" data-v="${esc(e.id)}" aria-pressed="${!!n}"><span>${esc(e.name)}${q ? `<small>${e.group}</small>` : ''}</span><b>${n || ''}</b></button></li>`; };
+  const lists = q || pick.g ? `<ul class="list">${l.map(row).join('')}</ul>` : [['Criados por você', l.filter(mine)], ...GROUPS.map(g => [g, l.filter(e => e.group === g && !mine(e))])].filter(x => x[1].length).map(([g, x]) => `<h2>${g}</h2><ul class="list">${x.map(row).join('')}</ul>`).join('');
   return `<p class="note">${plural(l.length, 'exercício', 'exercícios')}</p>${lists}
-    ${q && !exists ? `<div class="mini"><button data-a="create">Criar "${esc(pick.q.trim())}"${pick.g ? ' em ' + pick.g : ''}</button></div>` : !l.length ? '<p class="note">Nada encontrado neste grupo, ou já está na ficha.</p>' : ''}`;
+    ${q && !exists ? `<div class="mini"><button data-a="newform">Criar "${esc(pick.q.trim())}"</button></div>` : !l.length ? '<p class="note">Nada encontrado aqui, ou já está na ficha.</p>' : ''}`;
 }
 
 /* ---------- treino ---------- */
@@ -297,7 +314,7 @@ function tidy() {
 }
 const actions = {
   swap: () => {
-    const a = db.active, it = item(); a.items[a.open] = mkItem(exByName(swapOf(it), it.sets.length, library(db.plans, db.sessions))); a.cur = 0; save(); render(true);
+    const a = db.active, it = item(); a.items[a.open] = mkItem(exByName(swapOf(it), it.sets.length, library(db.plans, db.sessions, db.custom))); a.cur = 0; save(); render(true);
   },
   edit: v => { tab = 'fichas'; sub = v; render(); }, tab: v => { tidy(); tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { tidy(); sub = null; render(); },
   start, finish, done: complete, export: exportData, import: importData,
@@ -310,10 +327,30 @@ const actions = {
   closepick: () => { pick = null; render(); },
   group: v => { pick.g = pick.g === v ? '' : v; render(true); },
   toggle: v => { const e = pick.lib.find(x => x.id === v), i = pick.sel.indexOf(e); i < 0 ? pick.sel.push(e) : pick.sel.splice(i, 1); render(true); },
-  create: () => {
-    if (!pick.g) return toast('Escolha antes o grupo muscular.');
-    const e = { id: uid(), name: pick.q.trim(), group: pick.g, sets: 3, min: 8, max: 12, rest: 90, inc: 2 };
-    pick.lib.unshift(e); pick.text.set(e, fold(e.name + ' ' + e.group)); pick.sel.push(e); pick.q = ''; render(true);
+  newform: () => { pick.form = { name: pick.q.trim().slice(0, 45), group: pick.g, sets: 3, min: 8, max: 12, rest: 90, inc: 2 }; render(); if (!pick.form.name) $('#x-name').focus(); },
+  editform: v => { pick.form = { ...db.custom.find(e => e.id === v) }; render(); },
+  closeform: () => { pick.form = null; render(); },
+  saveform: () => {
+    const f = pick.form, val = k => $('#x-' + k).value, base = val('name').trim(), unit = val('unit');
+    if (!base) { toast('Dê um nome ao exercício.'); return $('#x-name').focus(); }
+    if (!val('group')) { toast('Escolha o músculo principal.'); return $('#x-group').focus(); }
+    const name = unit === UNITS[0] ? base : `${bare(base)} (${unit})`, int = (k, lo, hi) => Math.round(num(val(k), lo, hi, f[k]));
+    if (library(db.plans, db.sessions, db.custom).some(e => e.id !== f.id && fold(e.name) === fold(name))) return toast('Já existe um exercício com esse nome.');
+    const min = int('min', 1, 100), e = { id: f.id || uid(), name, group: val('group'), sets: int('sets', 1, 12), min, max: Math.max(min, int('max', 1, 100)), rest: int('rest', 0, 600), inc: val('load') === '1' ? num(val('inc'), .25, 50, 2) : 0 };
+    if (f.id) {
+      db.custom = db.custom.map(c => c.id === f.id ? e : c);
+      // Nome e músculo mudam também nas fichas e no histórico; séries e repetições de cada ficha ficam.
+      for (const p of db.plans) for (const x of p.exercises) if (x.id === e.id) { x.name = name; x.group = e.group; }
+      for (const s of db.sessions) for (const x of s.items) if (x.ex === e.id) { x.name = name; x.group = e.group; }
+    } else db.custom.push(e);
+    const old = pick.lib.find(x => x.id === e.id), at = pick.sel.indexOf(old);
+    pick.lib = [e, ...pick.lib.filter(x => x !== old)]; pick.text.set(e, fold(e.name + ' ' + e.group));
+    if (!f.id) pick.sel.push(e); else if (at >= 0) pick.sel[at] = e;
+    pick.form = null; pick.q = ''; pick.g = ''; save(); render(); toast(f.id ? 'Exercício atualizado.' : 'Exercício criado e marcado.');
+  },
+  rmform: () => {
+    const f = pick.form; if (!confirm(`Apagar ${f.name} da lista? Ele continua nas fichas e no histórico em que já está.`)) return;
+    db.custom = db.custom.filter(c => c.id !== f.id); pick.lib = pick.lib.filter(e => e.id !== f.id); pick.sel = pick.sel.filter(e => e.id !== f.id); pick.form = null; save(); render(); toast('Apagado da lista.');
   },
   addsel: () => {
     const sel = pick.sel; pick = null;

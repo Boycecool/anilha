@@ -73,4 +73,8 @@ a.deepEqual(L.unitOf('Prancha (segundos)').short, 's'); a.equal(L.unitOf('Supino
 a(/20 a 60 segundos/.test(L.suggest({ name: 'Prancha (segundos)', sets: 3, min: 20, max: 60, inc: 0 }, []).text));
 m = L.normalize({ v: 2, plans: [], sessions: [{ ...ses, items: [{ ex: 'k', name: 'Mesa flexora', group: 'Pernas', sets: [{ w: 1, r: 1 }] }, { ex: 'y', name: 'Meu leg', group: 'Pernas', sets: [{ w: 1, r: 1 }] }] }] });
 a.deepEqual(m.sessions[0].items.map(i => i.group), ['Posterior', 'Quadríceps'], 'Pernas vira músculo');
+// exercícios próprios
+const cu = { id: 'meu1', name: 'Remada do Zé', group: 'Costas', sets: 4, min: 6, max: 9, rest: 100, inc: 3 };
+a.deepEqual(L.normalize({ v: 2, plans: [], sessions: [], custom: [cu, null] }).custom, [cu]); a.deepEqual(L.normalize({ v: 2, plans: [], sessions: [] }).custom, []);
+a.equal(L.library([], [], [cu]).find(e => e.id === 'meu1').sets, 4);
 console.log('ok');

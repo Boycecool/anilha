@@ -9,9 +9,10 @@ function unitOf(name) {
 }
 /** Exercícios disponíveis: os das fichas, os do histórico e os do catálogo, um por nome.
  *  A ordem importa: quem já tem histórico mantém o mesmo id, e com ele as cargas. */
-function library(plans, sessions) {
+function library(plans, sessions, custom = []) {
   const ids = new Set(), names = new Set(), out = [];
   const add = e => { const n = fold(e.name); if (ids.has(e.id) || names.has(n)) return; ids.add(e.id); names.add(n); out.push(e); };
+  custom.forEach(add);
   for (const p of plans) p.exercises.forEach(add);
   for (const s of [...sessions].sort((a, b) => b.start - a.start)) for (const i of s.items) if (i.sets.length) add({ ...fromItem(i), group: muscle(i) });
   CATALOG.forEach(add);
@@ -102,11 +103,12 @@ function signature(p) {
 function normalize(d) {
   if (!d || !Array.isArray(d.plans) || !Array.isArray(d.sessions)) return null;
   const str = (v, m) => String(v ?? '').slice(0, m), grp = x => { const g = muscle(x); return GROUPS.includes(g) ? g : GROUPS[0]; }, seen = new Set();
-  const normPlans = l => l.filter(p => p && p.id).map(p => ({ id: str(p.id, 40), name: str(p.name, 40) || 'Ficha', exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
+  const normExs = l => (Array.isArray(l) ? l : []).filter(x => x && x.id).map(x => {
     const min = int(x.min, 1, 100, 8);
     return { id: str(x.id, 40), name: str(x.name, 60) || 'Exercício', group: grp({ name: str(x.name, 60), group: x.group }), sets: int(x.sets, 1, 12, 3), min,
       max: Math.max(min, int(x.max, 1, 100, 12)), rest: int(x.rest, 0, 600, 90), inc: num(x.inc, 0, 50, 2) };
-  }) }));
+  });
+  const normPlans = l => l.filter(p => p && p.id).map(p => ({ id: str(p.id, 40), name: str(p.name, 40) || 'Ficha', exercises: normExs(p.exercises) }));
   let plans = normPlans(d.plans);
   const sessions = d.sessions.filter(s => s && s.plan && Number.isFinite(s.start) && Array.isArray(s.items)).map(s => ({
     id: str(s.id, 40) || 's' + s.start, plan: str(s.plan, 40), name: str(s.name, 40) || 'Treino', start: s.start, end: Number.isFinite(s.end) ? s.end : s.start,
@@ -120,6 +122,6 @@ function normalize(d) {
     for (const s of sessions) if (/^[A-E]$/.test(s.plan) && s.start < (d.since || 0)) s.plan = 'antiga';
   }
   plans = plans.filter(p => !seen.has(p.id) && seen.add(p.id));
-  return { v: 2, plans, sessions, active: null };
+  return { v: 2, plans, sessions, custom: normExs(d.custom), active: null };
 }
 if (typeof module !== 'undefined') module.exports = { unitOf, PRESETS, signature, muscle, resting, library, fromItem, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };

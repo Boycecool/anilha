@@ -71,3 +71,4 @@ table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;font
 .warn,.hero p.warn{color:#ffc56b}
 .empty{padding-top:22vh}
 #plist h2{margin:22px 0 4px}
+.pickrow{display:flex;align-items:center;gap:12px}.pickrow .opt{order:-1;flex:1;min-width:0}#plist{margin-top:14px}
