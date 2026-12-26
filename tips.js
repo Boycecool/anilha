@@ -2,7 +2,7 @@
 /* Dicas (com nossas palavras) e exercícios equivalentes, a partir do guia
    "The Muscle Ladder: Jeff Nippard's Best Exercise for Each Muscle". */
 
-/* Primeira opção e reserva: o app oferece a troca quando o aparelho está ocupado. */
+/* Pares equivalentes: aparecem em "Mais parecido" quando o aparelho está ocupado. */
 const SWAPS = [
   ['Supino na máquina', 'Supino inclinado com halteres'], ['Elevação lateral na polia', 'Elevação lateral apoiada no banco'],
   ['Puxada com triângulo', 'Barra fixa neutra'], ['Remada cavalinho com apoio', 'Remada Pendlay com déficit'],
@@ -47,11 +47,6 @@ const TIPS = {
   'Panturrilha no leg press': 'Joelhos estendidos. Pause embaixo, no alongamento; não precisa subir tudo.',
 };
 
-/** Exercício pronto para uso, com o id que a pessoa já tem para aquele nome (mantém as cargas). */
-function exByName(name, sets, lib) {
-  const c = CATALOG.find(e => e.name === name), own = lib.find(e => fold(e.name) === fold(name));
-  return { ...c, id: own ? own.id : c.id, sets };
-}
 function tipFor(name) { const k = Object.keys(TIPS).find(t => fold(t) === fold(name)); return k ? TIPS[k] : ''; }
 function swapFor(name) { const p = SWAPS.find(p => p.some(n => fold(n) === fold(name))); return p ? p.find(n => fold(n) !== fold(name)) : null; }
-if (typeof module !== 'undefined') module.exports = { SWAPS, TIPS, exByName, tipFor, swapFor };
+if (typeof module !== 'undefined') module.exports = { SWAPS, TIPS, tipFor, swapFor };

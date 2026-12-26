@@ -61,7 +61,6 @@ a.equal(L.normalize({ v: 2, plans: P, sessions: [] }).plans.length, 5, 'na vers�
 const R = require('./tips.js'), names = new Set(L.CATALOG.map(e => e.name));
 for (const n of [...R.SWAPS.flat(), ...Object.keys(R.TIPS)]) a(names.has(n), n);
 a.equal(new Set(R.SWAPS.flat()).size, R.SWAPS.length * 2);
-a.equal(R.exByName('Panturrilha em pé', 4, lib).id, P[2].exercises[4].id, 'reaproveita o id e as cargas');
 const now = new Date(2026, 11, 23, 18).getTime(), did = h => [{ start: now - h * 36e5, items: [{ name: 'Hack', group: 'Pernas', sets: [{ w: 1, r: 1 }] }] }];
 const hk = [{ name: 'Hack', group: 'Pernas' }], fx = [{ name: 'Cadeira flexora', group: 'Pernas' }];
 a.deepEqual(L.resting(hk, did(24), now), ['Quadríceps']); a.deepEqual(L.resting(hk, did(47), now), []); a.deepEqual(L.resting(fx, did(24), now), []);
@@ -77,4 +76,5 @@ a.deepEqual(m.sessions[0].items.map(i => i.group), ['Posterior', 'Quadríceps'],
 const cu = { id: 'meu1', name: 'Remada do Zé', group: 'Costas', sets: 4, min: 6, max: 9, rest: 100, inc: 3 };
 a.deepEqual(L.normalize({ v: 2, plans: [], sessions: [], custom: [cu, null] }).custom, [cu]); a.deepEqual(L.normalize({ v: 2, plans: [], sessions: [] }).custom, []);
 a.equal(L.library([], [], [cu]).find(e => e.id === 'meu1').sets, 4);
+a.equal(L.normalize({ v: 2, plans: [], sessions: [{ ...ses, items: [{ ...ses.items[0], sub: 'Supino' }] }] }).sessions[0].items[0].sub, 'Supino');
 console.log('ok');

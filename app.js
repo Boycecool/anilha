@@ -83,12 +83,13 @@ function vItem(it, i, open) {
   const step = (f, l, v, m) => `<div class="step"><label for="f-${f}">${l}</label><div><button data-a="step" data-f="${f}" data-v="-1" aria-label="Diminuir ${l}">−</button>
     <input id="f-${f}" data-c="${f}" inputmode="${m}" autocomplete="off" value="${v == null ? '' : f === 'w' ? String(v).replace('.', ',') : v}" placeholder="–"><button data-a="step" data-f="${f}" data-v="1" aria-label="Aumentar ${l}">+</button></div></div>`;
   return `<article class="ex open ${pc(db.active.plan)}">${head}
-    <p class="tip ${it.kind}">${esc(it.tip)}</p>${tipFor(it.name) ? `<details class="how"><summary>Como fazer</summary><p>${tipFor(it.name)}</p></details>` : ''}
+    ${it.sub ? `<p class="sub">Só hoje, no lugar de ${esc(it.sub)}</p>` : ''}<p class="tip ${it.kind}">${esc(it.tip)}</p>${tipFor(it.name) ? `<details class="how"><summary>Como fazer</summary><p>${tipFor(it.name)}</p></details>` : ''}
     <ol class="sets">${it.sets.map((s, k) => `<li><button data-a="pick" data-v="${k}" class="${s.done ? 'done' : ''}" ${k === db.active.cur ? 'aria-current="true"' : ''}>
       <span>Série ${k + 1}</span><b data-set="${k}">${s.w == null ? '–' : setTxt(s, it.name)}</b><small>${it.prev[k] ? 'antes ' + setTxt(it.prev[k], it.name) : ''}</small><em>${s.done ? 'Feita' : ''}</em></button></li>`).join('')}</ol>
     ${c ? `<div class="edit">${bw ? '' : step('w', 'kg', c.w, 'decimal')}${step('r', unitOf(it.name).label, c.r, 'numeric')}</div>
     <button class="go ${pc(db.active.plan)}" data-a="done">${c.done ? 'Salvar série ' : 'Concluir série '}${db.active.cur + 1}</button>` : ''}
-    <div class="mini"><button data-a="addset">Mais uma série</button>${it.sets.length > 1 ? '<button data-a="delset">Tirar última</button>' : ''}<button data-a="rmitem">Tirar exercício</button>${swapOf(it) ? `<button data-a="swap">Trocar por ${swapOf(it)}</button>` : ''}</div></article>`;
+    ${n < it.sets.length ? '<button class="go alt" data-a="swap">Aparelho ocupado? Trocar só hoje</button>' : ''}
+    <div class="mini">${it.orig && !n ? `<button data-a="unswap">Voltar para ${esc(it.sub)}</button>` : ''}<button data-a="addset">Mais uma série</button>${it.sets.length > 1 ? '<button data-a="delset">Tirar última</button>' : ''}<button data-a="rmitem">Tirar exercício</button></div></article>`;
 }
 function vPlans() {
   return `<h1 class="title">Fichas</h1>${db.plans.length ? `<ul class="list">${db.plans.map(p => `<li><button class="row" data-a="sub" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${p.exercises.map(e => esc(e.name)).join(', ') || 'Sem exercícios'}</small></span></button></li>`).join('')}</ul>` : '<p class="note">Você ainda não tem fichas.</p>'}
@@ -152,21 +153,15 @@ function vSession() {
   const vol = s.items.reduce((a, i) => a + i.sets.reduce((b, x) => b + x.w * x.r, 0), 0);
   return `<header class="bar"><button class="ghost" data-a="back">Voltar</button>${plate(s.plan, s.name)}</header><h1 class="title">${esc(s.name)}</h1>
     <p class="note">${dstr(s.start, { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.max(1, Math.round((s.end - s.start) / 6e4))} min${vol ? `, ${fmt(Math.round(vol))} kg no total` : ''}</p>
-    <table><tbody>${s.items.map(i => `<tr><th scope="row">${esc(i.name)}</th><td>${i.sets.map(s => setTxt(s, i.name)).join('<br>')}</td></tr>`).join('')}</tbody></table>
+    <table><tbody>${s.items.map(i => `<tr><th scope="row">${esc(i.name)}${i.sub ? `<small class="sub">No lugar de ${esc(i.sub)}</small>` : ''}</th><td>${i.sets.map(s => setTxt(s, i.name)).join('<br>')}</td></tr>`).join('')}</tbody></table>
     <div class="mini"><button data-a="rmsession">Apagar este treino</button></div>`;
-}
-
-/** Reserva do exercício, se ele ainda não começou e a reserva não está no treino. */
-function swapOf(it) {
-  const s = swapFor(it.name);
-  return s && !it.sets.some(x => x.done) && !db.active.items.some(i => fold(i.name) === fold(s)) ? s : null;
 }
 
 /* ---------- escolher exercícios (treino em andamento ou ficha) ---------- */
 const target = () => tab === 'treino' ? db.active.items.map(i => ({ id: i.ex, name: i.name })) : plan(sub).exercises;
-function openPick() {
+function openPick(swap = null) {
   const has = target();
-  pick = { q: '', g: '', sel: [], lib: library(db.plans, db.sessions, db.custom).filter(e => !has.some(h => h.id === e.id || fold(h.name) === fold(e.name))) };
+  pick = { q: '', g: swap === null ? '' : muscle(db.active.items[swap]), swap, sel: [], lib: library(db.plans, db.sessions, db.custom).filter(e => !has.some(h => h.id === e.id || fold(h.name) === fold(e.name))) };
   const alias = new Map(CATALOG.map(e => [fold(e.name), e.alias]));
   pick.text = new Map(pick.lib.map(e => [e, fold(`${e.name} ${alias.get(fold(e.name)) || ''} ${e.group}`)]));
   render();
@@ -188,12 +183,13 @@ function vForm(f) {
 }
 function vPick() {
   if (pick.form) return vForm(pick.form);
-  return `<header class="bar"><button class="ghost" data-a="closepick">Voltar</button></header><h1 class="title">Escolha os exercícios</h1>
+  return `<header class="bar"><button class="ghost" data-a="closepick">Voltar</button></header><h1 class="title">${pick.swap === null ? 'Escolha os exercícios' : 'Trocar só hoje'}</h1>${pick.swap === null ? '' : `<p class="note">No lugar de ${esc(origin().sub || origin().name)}. Toque no exercício que você vai fazer. Sua ficha não muda.</p>`}
     <label class="wide">Buscar ou criar<input id="q" type="search" placeholder="Ex.: supino, polia, graviton" maxlength="60" autocomplete="off" value="${esc(pick.q)}"></label>
     <div class="chips" role="group" aria-label="Grupo muscular">${GROUPS.map(g => `<button data-a="group" data-v="${g}" aria-pressed="${pick.g === g}">${g}</button>`).join('')}</div>
     <button class="go alt" data-a="newform">Criar exercício do zero</button>
     <div id="plist">${pickList()}</div>${pick.sel.length ? `<div class="dock"><button class="go pE" data-a="addsel">Adicionar ${plural(pick.sel.length, 'exercício', 'exercícios')}</button></div>` : ''}`;
 }
+const origin = () => db.active.items[pick.swap];
 function pickList() {
   const q = fold(pick.q), words = q.split(/\s+/).filter(Boolean);
   const l = pick.lib.filter(e => (!pick.g || e.group === pick.g) && words.every(w => pick.text.get(e).includes(w)));
@@ -201,9 +197,10 @@ function pickList() {
   const rank = e => { const n = fold(e.name); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : words.every(w => n.includes(w)) ? 2 : 3; };
   if (q) l.sort((a, b) => rank(a) - rank(b));
   const exists = [...pick.lib, ...target()].some(e => fold(e.name) === q);
-  const row = e => { const n = pick.sel.indexOf(e) + 1; return `<li class="pickrow">${mine(e) ? `<button class="ghost" data-a="editform" data-v="${esc(e.id)}" aria-label="Editar ${esc(e.name)}">Editar</button>` : ''}<button class="opt" data-a="toggle" data-v="${esc(e.id)}" aria-pressed="${!!n}"><span>${esc(e.name)}${q ? `<small>${e.group}</small>` : ''}</span><b>${n || ''}</b></button></li>`; };
+  const sw = pick.swap !== null, row = e => { const n = pick.sel.indexOf(e) + 1; return `<li class="pickrow">${mine(e) ? `<button class="ghost" data-a="editform" data-v="${esc(e.id)}" aria-label="Editar ${esc(e.name)}">Editar</button>` : ''}<button class="opt" data-a="${sw ? 'swapto' : 'toggle'}" data-v="${esc(e.id)}" ${sw ? '' : `aria-pressed="${!!n}"`}><span>${esc(e.name)}${q ? `<small>${e.group}</small>` : ''}</span>${sw ? '' : `<b>${n || ''}</b>`}</button></li>`; };
+  const eq = sw && !q ? pick.lib.find(e => fold(e.name) === fold(swapFor(origin().name) || '')) : null;
   const lists = q || pick.g ? `<ul class="list">${l.map(row).join('')}</ul>` : [['Criados por você', l.filter(mine)], ...GROUPS.map(g => [g, l.filter(e => e.group === g && !mine(e))])].filter(x => x[1].length).map(([g, x]) => `<h2>${g}</h2><ul class="list">${x.map(row).join('')}</ul>`).join('');
-  return `<p class="note">${plural(l.length, 'exercício', 'exercícios')}</p>${lists}
+  return `${eq ? `<h2>Mais parecido</h2><ul class="list">${row(eq)}</ul><h2>${pick.g || 'Todos'}</h2>` : ''}<p class="note">${plural(l.length, 'exercício', 'exercícios')}</p>${lists}
     ${q && !exists ? `<div class="mini"><button data-a="newform">Criar "${esc(pick.q.trim())}"</button></div>` : !l.length ? '<p class="note">Nada encontrado aqui, ou já está na ficha.</p>' : ''}`;
 }
 
@@ -217,6 +214,14 @@ function start(id) {
   if (!p.exercises.length) { tab = 'fichas'; sub = id; toast('Adicione exercícios a esta ficha primeiro.'); return render(); }
   db.active = { plan: id, name: p.name, start: Date.now(), open: 0, cur: 0, timer: null, items: p.exercises.map(mkItem) };
   save(); keepAwake(); render();
+}
+/** Troca pontual: vale só para o treino em andamento, a ficha fica como está.
+ *  As séries já feitas continuam no exercício original; as que faltam vão para o substituto. */
+function swapTo(e) {
+  const a = db.active, i = pick.swap, it = a.items[i], done = it.sets.filter(s => s.done), n = mkItem({ ...e, sets: it.sets.length - done.length });
+  n.sub = it.sub || it.name;
+  if (done.length) { it.sets = done; a.items.splice(i + 1, 0, n); a.open = i + 1; } else { n.orig = it.orig || it; a.items[i] = n; a.open = i; }
+  a.cur = 0; pick = null; save(); render(); $('.ex.open').scrollIntoView({ block: 'center' }); toast(`Trocado só hoje por ${e.name}.`);
 }
 const item = () => db.active.items[db.active.open];
 function setVal(f, v) {
@@ -244,7 +249,7 @@ function complete() {
   if (moved) $('.ex.open').scrollIntoView({ block: 'center' });
 }
 function finish() {
-  const a = db.active, items = a.items.map(i => ({ ex: i.ex, name: i.name, group: i.group, sets: i.sets.filter(s => s.done).map(({ w, r }) => ({ w, r })) })).filter(i => i.sets.length);
+  const a = db.active, items = a.items.map(i => ({ ex: i.ex, name: i.name, group: i.group, ...(i.sub ? { sub: i.sub } : {}), sets: i.sets.filter(s => s.done).map(({ w, r }) => ({ w, r })) })).filter(i => i.sets.length);
   if (!items.length) return toast('Conclua ao menos uma série antes de finalizar.');
   const left = a.items.reduce((n, i) => n + i.sets.filter(s => !s.done).length, 0);
   if (left && !confirm(`${left === 1 ? 'Falta 1 série' : `Faltam ${left} séries`}. Finalizar mesmo assim?`)) return;
@@ -313,9 +318,8 @@ function tidy() {
   if (p && !p.exercises.length && p.name === 'Nova ficha') { db.plans = db.plans.filter(x => x !== p); save(); }
 }
 const actions = {
-  swap: () => {
-    const a = db.active, it = item(); a.items[a.open] = mkItem(exByName(swapOf(it), it.sets.length, library(db.plans, db.sessions, db.custom))); a.cur = 0; save(); render(true);
-  },
+  swap: () => openPick(db.active.open), swapto: v => swapTo(pick.lib.find(e => e.id === v)),
+  unswap: () => { const a = db.active; a.items[a.open] = item().orig; a.cur = 0; save(); render(true); },
   edit: v => { tab = 'fichas'; sub = v; render(); }, tab: v => { tidy(); tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { tidy(); sub = null; render(); },
   start, finish, done: complete, export: exportData, import: importData,
   newplan: () => {
@@ -345,6 +349,7 @@ const actions = {
     } else db.custom.push(e);
     const old = pick.lib.find(x => x.id === e.id), at = pick.sel.indexOf(old);
     pick.lib = [e, ...pick.lib.filter(x => x !== old)]; pick.text.set(e, fold(e.name + ' ' + e.group));
+    if (!f.id && pick.swap !== null) { save(); return swapTo(e); }
     if (!f.id) pick.sel.push(e); else if (at >= 0) pick.sel[at] = e;
     pick.form = null; pick.q = ''; pick.g = ''; save(); render(); toast(f.id ? 'Exercício atualizado.' : 'Exercício criado e marcado.');
   },

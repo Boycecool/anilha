@@ -112,7 +112,7 @@ function normalize(d) {
   let plans = normPlans(d.plans);
   const sessions = d.sessions.filter(s => s && s.plan && Number.isFinite(s.start) && Array.isArray(s.items)).map(s => ({
     id: str(s.id, 40) || 's' + s.start, plan: str(s.plan, 40), name: str(s.name, 40) || 'Treino', start: s.start, end: Number.isFinite(s.end) ? s.end : s.start,
-    items: s.items.filter(i => i && Array.isArray(i.sets)).map(i => ({ ex: str(i.ex, 40), name: str(i.name, 60), group: grp({ name: str(i.name, 60), group: i.group }),
+    items: s.items.filter(i => i && Array.isArray(i.sets)).map(i => ({ ex: str(i.ex, 40), name: str(i.name, 60), group: grp({ name: str(i.name, 60), group: i.group }), ...(i.sub ? { sub: str(i.sub, 60) } : {}),
       sets: i.sets.filter(Boolean).map(x => ({ w: num(x.w, 0, 999, 0), r: int(x.r, 0, 200, 0) })) })) }));
   if (d.v !== 2) {
     const own = p => p.exercises.length && !PRESETS.has(signature(p));
