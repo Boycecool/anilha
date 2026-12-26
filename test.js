@@ -1,6 +1,5 @@
 // node test.js
 const a = require('assert'), L = require('./logic.js');
-const { LETTERS } = L;
 // Fichas de exemplo só para os testes
 function defaultPlans() {
   let n = 0;
@@ -39,61 +38,32 @@ a.equal(L.suggest(ex, h(same, same, same, same)).kind, 'stuck');
 a.equal(L.suggest(ex, h(same, same, same, [[20, 10], [20, 10], [20, 8]])).kind, 'keep');
 a.equal(L.suggest({ ...ex, inc: 0 }, h([[0, 12], [0, 12], [0, 12]])).sets[0].w, 0);
 const P = defaultPlans();
+a.equal(L.nextPlan([], []), null);
 a.equal(L.nextPlan(P, []).id, 'A');
 a.equal(L.nextPlan(P, [{ plan: 'E', start: 2 }, { plan: 'B', start: 1 }]).id, 'A');
-a.equal(L.nextPlan(P, [{ plan: 'B', start: 3 }]).id, 'C');
+a.equal(L.nextPlan(P, [{ plan: 'B', start: 3 }, { plan: 'apagada', start: 9 }]).id, 'C');
+a.equal(L.nextPlan(P.map((p, i) => i ? p : { ...p, exercises: [] }), [{ plan: 'E', start: 3 }]).id, 'B', 'pula ficha vazia');
 a.equal(L.num('22,5', 0, 999, 0), 22.5); a.equal(L.num('abc', 0, 9, 3), 3);
 a.equal(new Date(L.weekStart(new Date(2026, 11, 27, 9))).getDate(), 21, 'domingo pertence à semana de segunda');
-a.equal(L.normalize({}), null); a.equal(L.normalize({ plans: P, sessions: [] }).plans[2].exercises.length, 5);
-// perfis
-const prof = { id: 'xhotel', name: 'Hotel', exercises: [{ id: 'q', name: 'Q' }] };
-a.equal(L.nextPlan([...P, prof], [{ plan: 'A', start: 1 }, { plan: 'xhotel', start: 9 }]).id, 'B', 'perfil não mexe no rodízio');
+a.equal(L.normalize({}), null); a.equal(L.normalize({ v: 2, plans: P, sessions: [] }).plans[2].exercises.length, 5);
 a.equal(new Set(L.CATALOG.map(e => e.id)).size, L.CATALOG.length);
-let lib = L.library(P, []);
+const lib = L.library(P, []);
 a.equal(lib.filter(e => e.name === 'Supino reto').length, 1); a.equal(lib.find(e => e.name === 'Supino reto').id, 'p1');
 const ses = { id: 's', plan: 'livre', name: 'Treino livre', start: 5, items: [{ ex: 'z', name: 'Meu exercício', group: 'Costas', sets: [{ w: 30, r: 10 }] }] };
-a.equal(L.library(P, [ses]).find(e => e.id === 'z').group, 'Costas');
-const N = L.normalize(JSON.parse(JSON.stringify({ plans: [...P, prof], sessions: [ses] })));
-a.equal(N.plans.length, 6); a.equal(N.sessions.length, 1); a.equal(N.plans[5].name, 'Hotel');
-// programas prontos
-Object.assign(global, { CATALOG: L.CATALOG, fold: L.fold, LETTERS });
-const R = require('./programs.js'), names = new Set(L.CATALOG.map(e => e.name));
+a.equal(L.library([], [ses]).find(e => e.id === 'z').group, 'Costas');
+// migração da versão 1: saem as fichas prontas intactas, ficam as editadas e todo o histórico
+const edited = JSON.parse(JSON.stringify(P)); edited[1].exercises[0].sets = 5;
+let m = L.normalize({ v: 1, plans: [...edited, { id: 'xm', name: 'Minha', exercises: [{ id: 'q', name: 'Q' }] }], sessions: [ses, { ...ses, id: 'a', plan: 'A', start: 8 }], since: 9 });
+a.deepEqual(m.plans.map(p => p.id), ['B', 'xm']); a.equal(m.sessions.length, 2); a.equal(m.sessions[1].plan, 'antiga'); a.equal(m.v, 2);
+m = L.normalize({ v: 1, plans: P, sessions: [], prev: { plans: edited } }); a.deepEqual(m.plans.map(p => p.id), ['ant-B']);
+a.equal(L.normalize({ v: 2, plans: P, sessions: [] }).plans.length, 5, 'na versão 2 nada é removido');
+// dicas e trocas
+Object.assign(global, { CATALOG: L.CATALOG, fold: L.fold });
+const R = require('./tips.js'), names = new Set(L.CATALOG.map(e => e.name));
 for (const n of [...R.SWAPS.flat(), ...Object.keys(R.TIPS)]) a(names.has(n), n);
 a.equal(new Set(R.SWAPS.flat()).size, R.SWAPS.length * 2);
-for (const p of R.PROGRAMS) {
-  const seen = {};
-  a(p.w.length <= 5);
-  for (const w of p.w) {
-    const b = R.buildWorkout(w, L.library(P, []));
-    a.equal(new Set(b.exercises.map(e => e.id)).size, b.exercises.length);
-    for (const e of b.exercises) { a(names.has(e.name) && e.sets > 0 && e.min < e.max, e.name); a.equal(seen[e.id] ?? e.sets, e.sets, p.id + ': ' + e.name); seen[e.id] = e.sets; }
-  }
-}
-a.equal(R.buildWorkout(['x', 'Panturrilha em pé*4'], L.library(P, [])).exercises[0].id, P[2].exercises[4].id, 'reaproveita o id e as cargas');
-const E3 = P.map((p, i) => i < 3 ? p : { ...p, exercises: [] });
-a.equal(L.nextPlan(E3, [{ plan: 'C', start: 3 }]).id, 'A', 'pula fichas vazias');
-a.equal(L.nextPlan(E3, [{ plan: 'A', start: 3 }]).id, 'B');
-a.equal(L.nextPlan(P, [{ plan: 'C', start: 3 }], 5).id, 'A', 'programa novo começa no A');
-const N2 = L.normalize({ plans: P, sessions: [], since: 7, prev: { plans: E3, since: 2 } });
-a.equal(N2.since, 7); a.equal(N2.prev.plans.length, 5); a.equal(N2.prev.since, 2);
-// parâmetros: 6 a 9 exercícios, cada músculo 2x por semana, 48 h entre uma vez e outra
-const DAYS = { abcde: [0, 1, 2, 3, 4], livres: [0, 1, 2, 3, 4], ppl: [0, 1, 2, 3, 4, 5], supinf: [0, 1, 3, 4], inteiro: [0, 3] };
-const ALSO = { 'Afundo com barra': ['Quadríceps'], 'Levantamento terra romeno': ['Glúteos'] };
-const ALL = ['Peito', 'Costas', 'Ombros', 'Bíceps', 'Tríceps', 'Abdômen', 'Glúteos', 'Quadríceps', 'Posterior', 'Panturrilha', 'Trapézio', 'Antebraço'];
-for (const p of R.PROGRAMS) {
-  const W = p.w.map(w => R.buildWorkout(w, []).exercises), when = {};
-  W.forEach(x => a(x.length >= 6 && x.length <= 9, p.id));
-  DAYS[p.id].forEach((d, i) => new Set(W[i % W.length].flatMap(e => [L.muscle(e), ...(p.id === 'inteiro' ? ALSO[e.name] || [] : [])])).forEach(m => (when[m] ||= []).push(d)));
-  for (const m of ALL) {
-    if (p.id === 'inteiro' && ['Trapézio', 'Antebraço'].includes(m)) continue;
-    a.equal((when[m] || []).length, 2, `${p.id}: ${m} ${when[m]}`);
-    const [x, y] = when[m]; a(y - x >= 2 && x + 7 - y >= 2, `${p.id}: ${m} sem 48 h`);
-  }
-  // emendando o último treino com o primeiro
-  if (W.length > 2) { const last = new Set(W.at(-1).map(L.muscle)); a(!W[0].some(e => last.has(L.muscle(e))), p.id + ' emenda'); }
-}
+a.equal(R.exByName('Panturrilha em pé', 4, lib).id, P[2].exercises[4].id, 'reaproveita o id e as cargas');
 const now = new Date(2026, 11, 23, 18).getTime(), did = h => [{ start: now - h * 36e5, items: [{ name: 'Hack', group: 'Pernas', sets: [{ w: 1, r: 1 }] }] }];
 const hk = [{ name: 'Hack', group: 'Pernas' }], fx = [{ name: 'Cadeira flexora', group: 'Pernas' }];
 a.deepEqual(L.resting(hk, did(24), now), ['Quadríceps']); a.deepEqual(L.resting(hk, did(47), now), []); a.deepEqual(L.resting(fx, did(24), now), []);
-if (process.argv[2]) for (const p of R.PROGRAMS) console.log(p.id, p.w.map(w => { const x = R.buildWorkout(w, []).exercises; return `${x.length}ex ${x.reduce((n, e) => n + e.sets, 0)}s ${Math.round(x.reduce((n, e) => n + e.sets * (e.rest + 45), 0) / 60)}min`; }).join(' | '));
 console.log('ok');

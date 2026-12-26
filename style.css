@@ -67,10 +67,6 @@ table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;font
 .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:60px;padding:8px 0;text-align:left;font-size:17px}.opt small{display:block}.opt span{min-width:0;overflow-wrap:anywhere}
 .opt b{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:50%;border:2px solid #74777c;font:700 19px/1 var(--num)}.opt[aria-pressed=true] b{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .dock{position:sticky;bottom:calc(env(safe-area-inset-bottom) + 62px);margin-top:16px}#view:has(~ #timer:not([hidden])) .dock{bottom:calc(env(safe-area-inset-bottom) + 128px)}.dock .go{margin:0;box-shadow:0 0 0 8px var(--bg)}
-.save{background:var(--card);border-radius:14px;padding:14px;margin:14px 0}.save .go{margin-top:0}
-.me{display:flex;justify-content:space-between;align-items:center;gap:14px;width:100%;min-height:48px;margin-bottom:16px;padding:0 14px;border-radius:12px;background:var(--card)}.me b{font:600 21px/1.1 var(--num);overflow-wrap:anywhere;text-align:left}.me span{flex:none;color:var(--dim);font-size:14px}
-.row em{margin-left:auto;flex:none;font-style:normal;font-size:14px;color:#8fe0a6}
-.check{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px;color:var(--ink)}.check input{appearance:auto;width:24px;height:24px;margin:0;flex:none;accent-color:#2367c9}
-.how{margin:0 0 8px}.how p,.exl p{color:var(--dim);font-size:15px;padding-bottom:10px}
-.exl li{border-top:1px solid var(--line)}.exl details{margin:0}.exl summary{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:50px;line-height:1.25;padding:6px 0;list-style:none}.exl summary::-webkit-details-marker{display:none}.exl summary span{text-decoration:underline dotted #74777c;text-underline-offset:4px}.exl b{flex:none;font:600 19px/1 var(--num)}
+.how{margin:0 0 8px}.how p{color:var(--dim);font-size:15px;padding-bottom:10px}
 .warn,.hero p.warn{color:#ffc56b}
+.empty{padding-top:22vh}

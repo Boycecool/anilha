@@ -1,7 +1,6 @@
 'use strict';
 // Regras de treino, sem tela: testadas em test.js.
 const GROUPS = ['Peito', 'Costas', 'Pernas', 'Ombros', 'Bíceps', 'Tríceps', 'Abdômen', 'Glúteos', 'Trapézio', 'Antebraço', 'Pescoço'];
-const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
 /* Catálogo para montar treinos: [grupo, descanso, mín., máx., subir kg, nomes]. */
 const CATALOG = [
@@ -77,13 +76,11 @@ function suggest(ex, hist) {
   return { kind: 'keep', text: bw ? `Tente uma repetição a mais, até ${ex.max}.` : `Mantenha a carga e busque uma repetição a mais, até ${ex.max}.`, sets: mk(s => ({ w: s.w, r: s.r })) };
 }
 
-/** Próxima ficha na sequência A→E, a partir do último treino concluído. */
-function nextPlan(all, sessions, since = 0) {
-  // Treinos salvos e fichas vazias ficam fora do rodízio; trocar de programa recomeça do A (since).
-  const abc = all.filter(p => LETTERS.includes(p.id)), full = abc.filter(p => p.exercises.length), plans = full.length ? full : abc;
-  sessions = sessions.filter(s => LETTERS.includes(s.plan) && s.start >= since);
-  const last = sessions.reduce((a, s) => !a || s.start > a.start ? s : a, null);
-  return (last && plans.find(p => p.id > last.plan)) || plans[0];
+/** Próxima ficha, na ordem em que elas estão na lista. */
+function nextPlan(all, sessions) {
+  const plans = all.filter(p => p.exercises.length), ids = plans.map(p => p.id);
+  const last = sessions.filter(s => ids.includes(s.plan)).reduce((a, s) => !a || s.start > a.start ? s : a, null);
+  return plans[last ? (ids.indexOf(last.plan) + 1) % plans.length : 0] || null;
 }
 function weekStart(t) {
   const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime();
@@ -110,29 +107,35 @@ function resting(exercises, sessions, now) {
   for (const s of sessions) if (s.start >= d.getTime()) for (const i of s.items) if (i.sets.length) busy.add(muscle(i));
   return [...new Set(exercises.map(muscle))].filter(m => busy.has(m));
 }
-/** Confere um backup antes de aceitar; devolve null se não servir. */
+/* Assinaturas das fichas prontas que o app já trouxe. Na migração, as que ninguém editou saem. */
+const PRESETS = new Set('109eu7r 1boca94 1t86h77 1qzghge 1mo8p2n wifxn6 1oklygr 13h6zl1 zpzotw qvv3jw 1j53ahk 1bzt5et 126urg7 1nur87u 1k1tjzv 1plre59 lwd4y0 bi13ga 1s8wcyx 6az4xv 1jt0wug 1uizpk3 6n9qz7 13nxtn2 1qstr1x 19msspk 1oodh9b 1mnh5zw 4t619d q51yhf m8lpli 1sg641c 1vtfesj izr0j2 dl69g 1s31tld 1lqy6k0 egbm1g 1ji6kph 17wc2q 1nna904 ce8k27 1iwefn'.split(' '));
+function signature(p) {
+  let x = 2166136261;
+  for (const c of p.exercises.map(e => [e.name, e.sets, e.min, e.max, e.rest, e.inc].join('|')).join('\n')) x = Math.imul(x ^ c.codePointAt(0), 16777619) >>> 0;
+  return x.toString(36);
+}
+/** Confere dados salvos ou um backup, de qualquer versão; devolve null se não servir. */
 function normalize(d) {
   if (!d || !Array.isArray(d.plans) || !Array.isArray(d.sessions)) return null;
-  const str = (v, m) => String(v ?? '').slice(0, m);
-  const grp = g => GROUPS.includes(g) ? g : GROUPS[0];
-  const normPlans = src => {
-  const extra = [...new Set(src.filter(p => p && p.id && !LETTERS.includes(p.id)).map(p => str(p.id, 40)))];
-  const plans = [...LETTERS, ...extra].map(id => {
-    const p = src.find(x => x && str(x.id, 40) === id) || {};
-    return { id, name: str(p.name, 40) || (LETTERS.includes(id) ? 'Treino ' + id : 'Treino salvo'), exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
-      const min = int(x.min, 1, 100, 8);
-      return { id: str(x.id, 40), name: str(x.name, 60) || 'Exercício', group: grp(x.group), sets: int(x.sets, 1, 12, 3), min,
-        max: Math.max(min, int(x.max, 1, 100, 12)), rest: int(x.rest, 0, 600, 90), inc: num(x.inc, 0, 50, 2) };
-    }) };
-  });
-  return plans;
-  };
-  const plans = normPlans(d.plans), time = v => Number.isFinite(v) ? v : 0;
-  const prev = d.prev && Array.isArray(d.prev.plans) ? { plans: normPlans(d.prev.plans).slice(0, LETTERS.length), since: time(d.prev.since) } : null;
+  const str = (v, m) => String(v ?? '').slice(0, m), grp = g => GROUPS.includes(g) ? g : GROUPS[0], seen = new Set();
+  const normPlans = l => l.filter(p => p && p.id).map(p => ({ id: str(p.id, 40), name: str(p.name, 40) || 'Ficha', exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
+    const min = int(x.min, 1, 100, 8);
+    return { id: str(x.id, 40), name: str(x.name, 60) || 'Exercício', group: grp(x.group), sets: int(x.sets, 1, 12, 3), min,
+      max: Math.max(min, int(x.max, 1, 100, 12)), rest: int(x.rest, 0, 600, 90), inc: num(x.inc, 0, 50, 2) };
+  }) }));
+  let plans = normPlans(d.plans);
   const sessions = d.sessions.filter(s => s && s.plan && Number.isFinite(s.start) && Array.isArray(s.items)).map(s => ({
     id: str(s.id, 40) || 's' + s.start, plan: str(s.plan, 40), name: str(s.name, 40) || 'Treino', start: s.start, end: Number.isFinite(s.end) ? s.end : s.start,
     items: s.items.filter(i => i && Array.isArray(i.sets)).map(i => ({ ex: str(i.ex, 40), name: str(i.name, 60), group: grp(i.group),
       sets: i.sets.filter(Boolean).map(x => ({ w: num(x.w, 0, 999, 0), r: int(x.r, 0, 200, 0) })) })) }));
-  return { v: 1, plans, sessions, active: null, since: time(d.since), prev };
+  if (d.v !== 2) {
+    const own = p => p.exercises.length && !PRESETS.has(signature(p));
+    const old = d.prev && Array.isArray(d.prev.plans) ? normPlans(d.prev.plans).map(p => ({ ...p, id: 'ant-' + p.id })) : [];
+    plans = [...plans, ...old].filter(own);
+    // Treinos de um programa anterior usavam as mesmas letras: não são da ficha atual.
+    for (const s of sessions) if (/^[A-E]$/.test(s.plan) && s.start < (d.since || 0)) s.plan = 'antiga';
+  }
+  plans = plans.filter(p => !seen.has(p.id) && seen.add(p.id));
+  return { v: 2, plans, sessions, active: null };
 }
-if (typeof module !== 'undefined') module.exports = { LETTERS, muscle, resting, CATALOG, fold, library, fromItem, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };
+if (typeof module !== 'undefined') module.exports = { PRESETS, signature, muscle, resting, CATALOG, fold, library, fromItem, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };
