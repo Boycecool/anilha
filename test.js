@@ -1,0 +1,23 @@
+// node test.js
+const a = require('assert'), L = require('./logic.js');
+const ex = { id: 'x', sets: 3, min: 8, max: 12, inc: 2 };
+const h = (...l) => l.map((sets, i) => ({ date: i, sets: sets.map(([w, r]) => ({ w, r })) }));
+a.equal(L.suggest(ex, []).kind, 'new');
+let s = L.suggest(ex, h([[20, 12], [20, 12], [20, 13]]));
+a.equal(s.kind, 'up'); a.deepEqual(s.sets[0], { w: 22, r: 8 });
+a.equal(L.suggest(ex, h([[20, 12], [20, 12]])).kind, 'keep', 'série faltando não sobe carga');
+s = L.suggest(ex, h([[20, 12], [18, 11], [16, 9]]));
+a.equal(s.kind, 'keep'); a.deepEqual(s.sets.map(x => x.w), [20, 18, 16]);
+const same = [[20, 10], [20, 9], [20, 8]];
+a.equal(L.suggest(ex, h(same, same, same)).kind, 'keep');
+a.equal(L.suggest(ex, h(same, same, same, same)).kind, 'stuck');
+a.equal(L.suggest(ex, h(same, same, same, [[20, 10], [20, 10], [20, 8]])).kind, 'keep');
+a.equal(L.suggest({ ...ex, inc: 0 }, h([[0, 12], [0, 12], [0, 12]])).sets[0].w, 0);
+const P = L.defaultPlans();
+a.equal(L.nextPlan(P, []).id, 'A');
+a.equal(L.nextPlan(P, [{ plan: 'E', start: 2 }, { plan: 'B', start: 1 }]).id, 'A');
+a.equal(L.nextPlan(P, [{ plan: 'B', start: 3 }]).id, 'C');
+a.equal(L.num('22,5', 0, 999, 0), 22.5); a.equal(L.num('abc', 0, 9, 3), 3);
+a.equal(new Date(L.weekStart(new Date(2026, 11, 27, 9))).getDate(), 21, 'domingo pertence à semana de segunda');
+a.equal(L.normalize({}), null); a.equal(L.normalize({ plans: P, sessions: [] }).plans[2].exercises.length, 5);
+console.log('ok');
