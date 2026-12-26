@@ -7,17 +7,32 @@ const dstr = (t, o = { day: '2-digit', month: 'short' }) => new Date(t).toLocale
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 
-let db = load(), tab = 'treino', sub = null, chartEx = null, pick = null, wake = null, audio = null;
-function load() {
-  const raw = localStorage.getItem(KEY);
+/* Pessoas: a primeira usa KEY, onde já estavam os dados; as outras, KEY.<id>. */
+const PKEY = 'anilha.pessoas', keyOf = id => id === '1' ? KEY : KEY + '.' + id;
+let people = loadPeople();
+function loadPeople() {
+  try {
+    const d = JSON.parse(localStorage.getItem(PKEY)), list = d.list.filter(p => p && p.id).map(p => ({ id: String(p.id), name: String(p.name || 'Sem nome').slice(0, 30) }));
+    if (list.length) return { cur: list.some(p => p.id === d.cur) ? d.cur : list[0].id, list };
+  } catch { /* primeira vez, ou lista ilegível: refaz pelos dados que existem */ }
+  const ids = Object.keys(localStorage).filter(k => k.startsWith(KEY + '.') && !k.endsWith('.corrompido')).map(k => k.slice(KEY.length + 1));
+  return { cur: '1', list: [{ id: '1', name: 'Você' }, ...ids.map((id, i) => ({ id, name: 'Perfil ' + (i + 2) }))] };
+}
+const me = () => people.list.find(p => p.id === people.cur);
+function savePeople() {
+  try { localStorage.setItem(PKEY, JSON.stringify(people)); return true; } catch { toast('Não foi possível salvar. Exporte um backup.'); return false; }
+}
+let who = false, db = load(), tab = 'treino', sub = null, chartEx = null, pick = null, wake = null, audio = null;
+function load(id = people.cur) {
+  const raw = localStorage.getItem(keyOf(id));
   if (raw) {
     try { const d = JSON.parse(raw), n = normalize(d); if (n) { n.active = d.active || null; return n; } } catch { /* segue abaixo */ }
-    localStorage.setItem(KEY + '.corrompido', raw);
+    localStorage.setItem(keyOf(id) + '.corrompido', raw);
   }
   return { v: 1, plans: defaultPlans(), sessions: [], active: null };
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('Não foi possível salvar. Exporte um backup.'); }
+  try { localStorage.setItem(keyOf(people.cur), JSON.stringify(db)); } catch { toast('Não foi possível salvar. Exporte um backup.'); }
 }
 let toastT;
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 3200); }
@@ -30,23 +45,38 @@ const setTxt = s => s.w ? `${fmt(s.w)} × ${s.r}` : `${s.r} rep.`;
 /* ---------- telas ---------- */
 function render(keep) {
   const y = scrollY, inWorkout = tab === 'treino' && db.active;
-  $('#view').innerHTML = pick ? vPick() : tab === 'treino' ? (db.active ? vWorkout() : vHome()) : tab === 'fichas' ? (sub ? vPlan() : vPlans()) : tab === 'evolucao' ? vProgress() : (sub ? vSession() : vHistory());
+  $('#view').innerHTML = who ? vPeople() : pick ? vPick() : tab === 'treino' ? (db.active ? vWorkout() : vHome()) : tab === 'fichas' ? (sub ? vPlan() : vPlans()) : tab === 'evolucao' ? vProgress() : (sub ? vSession() : vHistory());
   $('#tabs').innerHTML = [['treino', 'Treino'], ['fichas', 'Fichas'], ['evolucao', 'Evolução'], ['historico', 'Histórico']]
     .map(([k, l]) => `<button data-a="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   document.body.classList.toggle('working', !!inWorkout);
   scrollTo(0, keep ? y : 0);
   tick();
 }
+const chip = () => `<button class="me" data-a="people"><b>${esc(me().name)}</b><span>Trocar perfil</span></button>`;
+function vPeople() {
+  return `<header class="bar"><button class="ghost" data-a="closepeople">Voltar</button></header><h1 class="title">Perfis</h1>
+    <ul class="list">${people.list.map(p => { const d = p.id === people.cur ? db : load(p.id); return `<li><button class="row" data-a="person" data-v="${esc(p.id)}" ${p.id === people.cur ? 'aria-current="true"' : ''}>${plate('x', p.name)}<span><strong>${esc(p.name)}</strong><small>${d.active ? 'Treino em andamento' : d.sessions.length ? plural(d.sessions.length, 'treino feito', 'treinos feitos') : 'Nenhum treino ainda'}</small></span>${p.id === people.cur ? '<em>Em uso</em>' : ''}</button></li>`; }).join('')}</ul>
+    <h2>Novo perfil</h2><label class="wide">Nome<input id="newp" maxlength="30" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" id="copyp"><span>Começar com as fichas de ${esc(me().name)}</span></label>
+    <button class="go pE" data-a="addperson">Criar perfil</button>
+    <h2>Perfil em uso</h2><label class="wide">Nome<input data-k="person" maxlength="30" autocomplete="off" value="${esc(me().name)}"></label>
+    ${people.list.length > 1 ? '<div class="mini"><button data-a="rmperson">Apagar este perfil</button></div>' : ''}
+    <p class="note">Cada perfil tem suas fichas, cargas e histórico. Não há senha: quem usa este iPhone vê todos.</p>`;
+}
+function switchTo(id) {
+  people.cur = id; db = load(); tab = 'treino'; sub = pick = chartEx = null; who = false;
+  savePeople(); if (db.active) keepAwake(); else release(); render();
+}
 function vHome() {
   const n = nextPlan(db.plans, db.sessions), wk = db.sessions.filter(s => s.start >= weekStart(Date.now())).length;
   const lastOf = id => db.sessions.filter(s => s.plan === id).reduce((a, s) => Math.max(a, s.start), 0);
   const cnt = p => plural(p.exercises.length, 'exercício', 'exercícios');
   const rows = l => `<ul class="list">${l.map(p => `<li><button class="row" data-a="start" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${lastOf(p.id) ? 'Último em ' + dstr(lastOf(p.id)) : 'Ainda não feito'}</small></span></button></li>`).join('')}</ul>`;
-  return `<section class="hero">${plate(n.id, '', 'big')}
+  return `${chip()}<section class="hero">${plate(n.id, '', 'big')}
     <h1>${esc(n.name)}</h1><p>${cnt(n)}, ${plural(n.exercises.reduce((a, e) => a + e.sets, 0), 'série', 'séries')}</p>
     <button class="go p${n.id}" data-a="start" data-v="${n.id}">Começar treino ${n.id}</button>
     <button class="go alt" data-a="free">Montar treino na hora</button></section>
-    ${custom().length ? `<h2>Seus perfis</h2>${rows(custom())}` : ''}
+    ${custom().length ? `<h2>Treinos salvos</h2>${rows(custom())}` : ''}
     <h2>Outras fichas</h2>
     ${rows(db.plans.filter(p => isAbc(p.id) && p.id !== n.id))}
     <p class="note">${wk ? plural(wk, 'treino feito', 'treinos feitos') + ' nesta semana.' : 'Nenhum treino nesta semana ainda.'}</p>`;
@@ -54,7 +84,7 @@ function vHome() {
 function vWorkout() {
   const a = db.active;
   const done = a.items.reduce((n, i) => n + i.sets.filter(s => s.done).length, 0), all = a.items.reduce((n, i) => n + i.sets.length, 0);
-  return `<header class="bar">${plate(a.plan, a.name)}<div><h1>${esc(a.name)}</h1><small>${done} de ${plural(all, 'série', 'séries')}</small></div>
+  return `${people.list.length > 1 ? chip() : ''}<header class="bar">${plate(a.plan, a.name)}<div><h1>${esc(a.name)}</h1><small>${done} de ${plural(all, 'série', 'séries')}</small></div>
     <button class="ghost" data-a="discard">Descartar</button></header>
     <div class="exs">${a.items.map((it, i) => vItem(it, i, a.open === i)).join('') || '<p class="note">Nenhum exercício ainda. Adicione o primeiro para começar.</p>'}</div>
     <button class="go alt" data-a="addex">Adicionar exercício</button>
@@ -79,15 +109,15 @@ function vItem(it, i, open) {
 function vPlans() {
   const rows = l => `<ul class="list">${l.map(p => `<li><button class="row" data-a="sub" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${p.exercises.map(e => esc(e.name)).join(', ') || 'Sem exercícios'}</small></span></button></li>`).join('')}</ul>`;
   return `<h1 class="title">Fichas</h1>${rows(db.plans.filter(p => isAbc(p.id)))}
-    <h2>Perfis salvos</h2>${custom().length ? rows(custom()) : '<p class="note">Treinos avulsos que você quer repetir, como um treino rápido ou de viagem.</p>'}
-    <div class="mini"><button data-a="newplan">Criar perfil</button></div>
-    <h2>Backup</h2><p class="note">Seus treinos ficam só neste aparelho. Exporte de vez em quando e guarde no app Arquivos.</p>
+    <h2>Treinos salvos</h2>${custom().length ? rows(custom()) : '<p class="note">Treinos avulsos que você quer repetir, como um treino rápido ou de viagem.</p>'}
+    <div class="mini"><button data-a="newplan">Criar treino</button></div>
+    <h2>Backup</h2><p class="note">Os treinos ficam só neste aparelho. Exporte de vez em quando e guarde no app Arquivos.${people.list.length > 1 ? ` O backup é só do perfil em uso, ${esc(me().name)}: exporte um para cada pessoa.` : ''}</p>
     <div class="mini"><button data-a="export">Exportar backup</button><button data-a="import">Restaurar backup</button></div>`;
 }
 function vPlan() {
   const p = plan(sub), f = (i, k, l, v, m = 'numeric') => `<label>${l}<input data-e="${i}" data-k="${k}" inputmode="${m}" value="${String(v).replace('.', ',')}"></label>`;
   return `<header class="bar"><button class="ghost" data-a="back">Voltar</button>${plate(p.id, p.name)}</header>
-    <label class="wide">${isAbc(p.id) ? 'Nome da ficha ' + p.id : 'Nome do perfil'}<input data-k="plan" maxlength="40" value="${esc(p.name)}"></label>
+    <label class="wide">${isAbc(p.id) ? 'Nome da ficha ' + p.id : 'Nome do treino'}<input data-k="plan" maxlength="40" value="${esc(p.name)}"></label>
     ${p.exercises.map((e, i) => `<fieldset><legend>Exercício ${i + 1}</legend>
       <label class="wide">Nome<input data-e="${i}" data-k="name" maxlength="60" value="${esc(e.name)}"></label>
       <div class="grid"><label>Grupo<select data-e="${i}" data-k="group">${GROUPS.map(g => `<option ${g === e.group ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
@@ -95,7 +125,7 @@ function vPlan() {
       <div class="mini">${i ? `<button data-a="up" data-v="${i}">Mover para cima</button>` : ''}<button data-a="rmex" data-v="${i}">Remover</button></div></fieldset>`).join('')}
     <button class="go ${pc(p.id)}" data-a="addex">Adicionar exercício</button>
     <p class="note">Em "Subir (kg)", use 0 para exercícios com o peso do corpo. Mudanças valem a partir do próximo treino.</p>
-    ${isAbc(p.id) ? '' : '<div class="mini"><button data-a="rmplan">Apagar perfil</button></div>'}`;
+    ${isAbc(p.id) ? '' : '<div class="mini"><button data-a="rmplan">Apagar treino salvo</button></div>'}`;
 }
 function exerciseIndex() {
   const m = new Map();
@@ -140,7 +170,7 @@ function vSession() {
   const vol = s.items.reduce((a, i) => a + i.sets.reduce((b, x) => b + x.w * x.r, 0), 0);
   return `<header class="bar"><button class="ghost" data-a="back">Voltar</button>${plate(s.plan, s.name)}</header><h1 class="title">${esc(s.name)}</h1>
     <p class="note">${dstr(s.start, { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.max(1, Math.round((s.end - s.start) / 6e4))} min${vol ? `, ${fmt(Math.round(vol))} kg no total` : ''}</p>
-    ${plan(s.plan) ? '' : `<div class="save"><label class="wide">Quer repetir este treino? Dê um nome ao perfil<input id="pname" maxlength="40" placeholder="Ex.: Treino rápido"></label><button class="go pX" data-a="saveprofile">Salvar perfil</button></div>`}
+    ${plan(s.plan) ? '' : `<div class="save"><label class="wide">Quer repetir este treino? Dê um nome a ele<input id="pname" maxlength="40" placeholder="Ex.: Treino rápido"></label><button class="go pX" data-a="saveprofile">Salvar treino</button></div>`}
     <table><tbody>${s.items.map(i => `<tr><th scope="row">${esc(i.name)}</th><td>${i.sets.map(setTxt).join('<br>')}</td></tr>`).join('')}</tbody></table>
     <div class="mini"><button data-a="rmsession">Apagar este treino</button></div>`;
 }
@@ -250,7 +280,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { ke
 
 /* ---------- backup ---------- */
 async function exportData() {
-  const name = `anilha-${new Date().toLocaleDateString('sv')}.json`, file = new File([JSON.stringify({ ...db, active: null }, null, 1)], name, { type: 'application/json' });
+  const name = `anilha-${people.list.length > 1 ? (fold(me().name).replace(/[^a-z0-9]+/g, '-') || 'perfil') + '-' : ''}${new Date().toLocaleDateString('sv')}.json`, file = new File([JSON.stringify({ ...db, active: null }, null, 1)], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const l = document.createElement('a'); l.href = URL.createObjectURL(file); l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 1e4);
 }
@@ -259,7 +289,7 @@ function importData() {
   i.onchange = async () => {
     let d = null; try { d = normalize(JSON.parse(await i.files[0].text())); } catch { /* arquivo inválido */ }
     if (!d) return toast('Este arquivo não é um backup do Anilha.');
-    if (!confirm(`O backup tem ${plural(d.sessions.length, 'treino', 'treinos')}. Ele substitui tudo o que está neste aparelho. Continuar?`)) return;
+    if (!confirm(`O backup tem ${plural(d.sessions.length, 'treino', 'treinos')}. Ele substitui as fichas e o histórico ${people.list.length > 1 ? 'do perfil ' + me().name : 'deste aparelho'}. Continuar?`)) return;
     db = d; sub = pick = null; save(); release(); render(); toast('Backup restaurado.');
   };
   i.click();
@@ -267,16 +297,30 @@ function importData() {
 
 /* ---------- eventos ---------- */
 const actions = {
-  tab: v => { tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { sub = null; render(); },
+  people: () => { who = true; render(); }, closepeople: () => { who = false; render(); }, person: v => switchTo(v),
+  addperson: () => {
+    const name = $('#newp').value.trim(); if (!name) { toast('Digite o nome da pessoa.'); return $('#newp').focus(); }
+    if (people.list.some(p => fold(p.name) === fold(name))) return toast('Já existe um perfil com esse nome.');
+    const id = uid(), d = { v: 1, plans: $('#copyp').checked ? db.plans : defaultPlans(), sessions: [], active: null };
+    try { localStorage.setItem(keyOf(id), JSON.stringify(d)); } catch { return toast('Sem espaço para criar outro perfil.'); }
+    people.list.push({ id, name }); switchTo(id); toast(`Perfil ${name} criado.`);
+  },
+  rmperson: () => {
+    const p = me(); if (!confirm(`Apagar o perfil ${p.name}, com ${plural(db.sessions.length, 'treino', 'treinos')} e todas as fichas? Não dá para desfazer.`)) return;
+    people.list = people.list.filter(x => x !== p); people.cur = people.list[0].id;
+    if (savePeople()) localStorage.removeItem(keyOf(p.id));
+    switchTo(people.cur); toast(`Perfil ${p.name} apagado.`);
+  },
+  tab: v => { who = false; tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { sub = null; render(); },
   start, finish, done: complete, export: exportData, import: importData,
   free: () => { db.active = { plan: FREE, name: 'Treino livre', start: Date.now(), open: -1, cur: 0, timer: null, items: [] }; save(); keepAwake(); openPick(); },
-  newplan: () => { const id = 'x' + uid(); db.plans.push({ id, name: 'Novo perfil', exercises: [] }); sub = id; save(); render(); const f = $('[data-k=plan]'); f.focus(); f.select(); },
-  rmplan: () => { if (confirm(`Apagar o perfil ${plan(sub).name}? O histórico continua salvo.`)) { db.plans = db.plans.filter(p => p.id !== sub); sub = null; save(); render(); } },
+  newplan: () => { const id = 'x' + uid(); db.plans.push({ id, name: 'Novo treino', exercises: [] }); sub = id; save(); render(); const f = $('[data-k=plan]'); f.focus(); f.select(); },
+  rmplan: () => { if (confirm(`Apagar o treino salvo ${plan(sub).name}? O histórico continua salvo.`)) { db.plans = db.plans.filter(p => p.id !== sub); sub = null; save(); render(); } },
   saveprofile: () => {
-    const name = $('#pname').value.trim(), s = db.sessions.find(x => x.id === sub); if (!name) { toast('Dê um nome ao perfil.'); return $('#pname').focus(); }
+    const name = $('#pname').value.trim(), s = db.sessions.find(x => x.id === sub); if (!name) { toast('Dê um nome ao treino.'); return $('#pname').focus(); }
     const id = 'x' + uid(), lib = library(db.plans, db.sessions);
     db.plans.push({ id, name, exercises: s.items.map(i => ({ ...(lib.find(e => e.id === i.ex) || fromItem(i)), name: i.name, sets: Math.min(12, i.sets.length) })) });
-    s.plan = id; s.name = name; save(); render(); toast('Perfil salvo. Ele aparece na aba Treino.');
+    s.plan = id; s.name = name; save(); render(); toast('Treino salvo para repetir. Ele aparece na aba Treino.');
   },
   closepick: () => { pick = null; render(); },
   group: v => { pick.g = pick.g === v ? '' : v; render(true); },
@@ -327,7 +371,8 @@ document.addEventListener('input', e => {
   else if (c === 'w') setVal('w', num(v, 0, 999, null));
   else if (c === 'r') setVal('r', num(v, 0, 200, 0) | 0);
   else if (k === 'chart') { chartEx = v; render(true); }
-  else if (k === 'plan') { plan(sub).name = v.trim() || (isAbc(sub) ? 'Treino ' + sub : 'Perfil'); save(); }
+  else if (k === 'person') { me().name = v.trim() || 'Sem nome'; savePeople(); }
+  else if (k === 'plan') { plan(sub).name = v.trim() || (isAbc(sub) ? 'Treino ' + sub : 'Treino salvo'); save(); }
   else if (k === 'name') { plan(sub).exercises[i].name = v.trim() || 'Exercício'; save(); }
   else if (k === 'group') { plan(sub).exercises[i].group = v; save(); }
 });

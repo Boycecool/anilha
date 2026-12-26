@@ -121,7 +121,7 @@ function normalize(d) {
   const extra = [...new Set(d.plans.filter(p => p && p.id && !LETTERS.includes(p.id)).map(p => str(p.id, 40)))];
   const plans = [...LETTERS, ...extra].map(id => {
     const p = d.plans.find(x => x && str(x.id, 40) === id) || {};
-    return { id, name: str(p.name, 40) || (LETTERS.includes(id) ? 'Treino ' + id : 'Perfil'), exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
+    return { id, name: str(p.name, 40) || (LETTERS.includes(id) ? 'Treino ' + id : 'Treino salvo'), exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
       const min = int(x.min, 1, 100, 8);
       return { id: str(x.id, 40), name: str(x.name, 60) || 'Exercício', group: grp(x.group), sets: int(x.sets, 1, 12, 3), min,
         max: Math.max(min, int(x.max, 1, 100, 12)), rest: int(x.rest, 0, 600, 90), inc: num(x.inc, 0, 50, 2) };
