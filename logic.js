@@ -92,6 +92,30 @@ function resting(exercises, sessions, now) {
   for (const s of sessions) if (s.start >= d.getTime()) for (const i of s.items) if (i.sets.length) busy.add(muscle(i));
   return [...new Set(exercises.map(muscle))].filter(m => m !== 'Cardio' && busy.has(m));
 }
+/** Soma o histórico de outro arquivo ao atual, sem repetir treinos e sem tocar nas fichas. */
+function mergeHistory(db, inc) {
+  const lib = library(db.plans, db.sessions, db.custom), byName = new Map(lib.map(e => [fold(e.name), e.id]));
+  const ids = new Set(db.sessions.map(s => s.id)), starts = new Set(db.sessions.map(s => s.start)), fresh = [];
+  for (const s of inc.sessions) {
+    if (ids.has(s.id) || starts.has(s.start)) continue;
+    ids.add(s.id); starts.add(s.start);
+    // Mesmo nome = mesmo exercício e mesma ficha, para a evolução continuar de onde estava.
+    const same = db.plans.find(p => p.id === s.plan && p.name === s.name) || db.plans.find(p => fold(p.name) === fold(s.name));
+    fresh.push({ ...s, plan: same ? same.id : 'antiga', items: s.items.map(i => ({ ...i, ex: byName.get(fold(i.name)) || i.ex })) });
+  }
+  const custom = (inc.custom || []).filter(c => !lib.some(e => e.id === c.id || fold(e.name) === fold(c.name)));
+  return { sessions: [...db.sessions, ...fresh], custom: [...db.custom, ...custom], added: fresh.length, repeated: inc.sessions.length - fresh.length };
+}
+/** Histórico em planilha: ponto e vírgula e vírgula decimal, como o Excel em português espera. */
+function toCSV(sessions) {
+  const q = v => { let s = String(v); if (/^[=+@-]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }, two = n => String(n).padStart(2, '0');
+  const rows = [['Data', 'Ficha', 'Exercício', 'No lugar de', 'Músculo', 'Série', 'Carga (kg)', 'Quantidade', 'Unidade']];
+  for (const s of [...sessions].sort((a, b) => a.start - b.start)) {
+    const d = new Date(s.start), day = `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
+    for (const i of s.items) i.sets.forEach((x, k) => rows.push([day, s.name, i.name, i.sub || '', muscle(i), k + 1, String(x.w).replace('.', ','), x.r, unitOf(i.name).label]));
+  }
+  return '\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n');
+}
 /* Assinaturas das fichas prontas que o app já trouxe. Na migração, as que ninguém editou saem. */
 const PRESETS = new Set('109eu7r 1boca94 1t86h77 1qzghge 1mo8p2n wifxn6 1oklygr 13h6zl1 zpzotw qvv3jw 1j53ahk 1bzt5et 126urg7 1nur87u 1k1tjzv 1plre59 lwd4y0 bi13ga 1s8wcyx 6az4xv 1jt0wug 1uizpk3 6n9qz7 13nxtn2 1qstr1x 19msspk 1oodh9b 1mnh5zw 4t619d q51yhf m8lpli 1sg641c 1vtfesj izr0j2 dl69g 1s31tld 1lqy6k0 egbm1g 1ji6kph 17wc2q 1nna904 ce8k27 1iwefn'.split(' '));
 function signature(p) {
@@ -125,4 +149,4 @@ function normalize(d, keepAll = false) {
   plans = plans.filter(p => !seen.has(p.id) && seen.add(p.id));
   return { v: 2, plans, sessions, custom: normExs(d.custom), active: null };
 }
-if (typeof module !== 'undefined') module.exports = { unitOf, PRESETS, signature, muscle, resting, library, fromItem, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };
+if (typeof module !== 'undefined') module.exports = { mergeHistory, toCSV, unitOf, PRESETS, signature, muscle, resting, library, fromItem, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };

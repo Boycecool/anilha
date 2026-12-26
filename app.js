@@ -95,12 +95,7 @@ function vPlans() {
   return `<h1 class="title">Fichas</h1>${db.plans.length ? `<ul class="list">${db.plans.map(p => `<li><button class="row" data-a="sub" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${p.exercises.map(e => esc(e.name)).join(', ') || 'Sem exercícios'}</small></span></button></li>`).join('')}</ul>` : '<p class="note">Você ainda não tem fichas.</p>'}
     <button class="go pE" data-a="newplan">Criar ficha</button>
     <h2>Backup</h2><p class="note">Seus treinos ficam só neste aparelho. Exporte de vez em quando e guarde no app Arquivos.</p>
-    <div class="mini"><button data-a="export">Exportar backup</button><label class="file">Restaurar backup<input id="bkfile" type="file"></label></div>
-    <details><summary>Copiar ou colar o backup como texto</summary>
-      <p class="note">Use se o arquivo não abrir, ou para passar os treinos do Safari para o ícone da tela de início: copie em um e cole no outro.</p>
-      <div class="mini"><button data-a="copybackup">Copiar backup</button></div>
-      <label class="wide paste">Cole aqui o texto do backup<textarea id="bktext" rows="4" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
-      <div class="mini"><button data-a="pastebackup">Restaurar do texto</button></div></details>`;
+    ${ioBlock('tudo')}`;
 }
 function vPlan() {
   const p = plan(sub), f = (i, k, l, v, m = 'numeric') => `<label>${l}<input data-e="${i}" data-k="${k}" inputmode="${m}" value="${String(v).replace('.', ',')}"></label>`;
@@ -123,7 +118,7 @@ function exerciseIndex() {
 }
 function vProgress() {
   const idx = exerciseIndex();
-  if (!idx.size) return `<h1 class="title">Evolução</h1><p class="note">Conclua o primeiro treino e suas cargas aparecem aqui.</p>`;
+  if (!idx.size) return `<h1 class="title">Evolução</h1><p class="note">Conclua o primeiro treino e suas cargas aparecem aqui.</p>${ioHistory('A evolução é calculada a partir dele.')}`;
   if (!idx.has(chartEx)) chartEx = idx.keys().next().value;
   const h = historyOf(db.sessions, chartEx), bw = h.every(x => topW(x.sets) === 0);
   const pts = h.map(x => ({ t: x.date, v: bw ? Math.max(...x.sets.map(s => s.r)) : topW(x.sets), sets: x.sets }));
@@ -133,7 +128,8 @@ function vProgress() {
     <div class="rec"><b>${fmt(best.v)} ${u}</b><span>Recorde, em ${dstr(best.t)}</span></div>
     <h2>${bw ? `Mais ${un.label} em uma série` : 'Maior carga por treino (kg)'}</h2>${chart(pts.slice(-20), u)}
     <details><summary>Ver todos os registros</summary><table><tbody>${[...pts].reverse().map(p => `<tr><th scope="row">${dstr(p.t, { day: '2-digit', month: '2-digit', year: '2-digit' })}</th><td>${p.sets.map(s => setTxt(s, idx.get(chartEx))).join(' / ')}</td></tr>`).join('')}</tbody></table></details>
-    <h2>Séries e frequência na semana</h2>${g.length ? `<ul class="bars">${g.map(([n, v, d]) => `<li><span>${n}</span><i><u style="width:${v / mx * 100}%"></u></i><b>${v}</b><small>${d}x</small></li>`).join('')}</ul>` : '<p class="note">Nenhuma série nesta semana ainda.</p>'}`;
+    <h2>Séries e frequência na semana</h2>${g.length ? `<ul class="bars">${g.map(([n, v, d]) => `<li><span>${n}</span><i><u style="width:${v / mx * 100}%"></u></i><b>${v}</b><small>${d}x</small></li>`).join('')}</ul>` : '<p class="note">Nenhuma série nesta semana ainda.</p>'}
+    ${ioHistory('A evolução é calculada a partir dele.')}`;
 }
 function chart(p, u) {
   const W = 360, H = 190, L = 38, R = 14, T = 14, B = 26, vs = p.map(x => x.v);
@@ -151,7 +147,8 @@ function chart(p, u) {
 }
 function vHistory() {
   const l = [...db.sessions].sort((a, b) => b.start - a.start);
-  return `<h1 class="title">Histórico</h1>${l.length ? `<ul class="list">${l.map(s => `<li><button class="row" data-a="sub" data-v="${esc(s.id)}">${plate(s.plan, s.name)}<span><strong>${esc(s.name)}</strong><small>${dstr(s.start, { weekday: 'long', day: 'numeric', month: 'long' })}</small></span></button></li>`).join('')}</ul>` : '<p class="note">Seus treinos concluídos aparecem aqui.</p>'}`;
+  return `<h1 class="title">Histórico</h1>${l.length ? `<ul class="list">${l.map(s => `<li><button class="row" data-a="sub" data-v="${esc(s.id)}">${plate(s.plan, s.name)}<span><strong>${esc(s.name)}</strong><small>${dstr(s.start, { weekday: 'long', day: 'numeric', month: 'long' })}</small></span></button></li>`).join('')}</ul>` : '<p class="note">Seus treinos concluídos aparecem aqui.</p>'}
+    ${ioHistory('Os gráficos da Evolução vêm do histórico e vão junto.')}`;
 }
 function vSession() {
   const s = db.sessions.find(x => x.id === sub); if (!s) { sub = null; return vHistory(); }
@@ -300,30 +297,51 @@ function release() { if (wake) wake.release().catch(() => {}); wake = null; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); tick(); } });
 
 /* ---------- backup ---------- */
-async function exportData() {
-  const name = `anilha-${new Date().toLocaleDateString('sv')}.json`, file = new File([JSON.stringify({ ...db, active: null }, null, 1)], name, { type: 'application/json' });
+/* Dois modos: 'tudo' substitui o app inteiro; 'historico' só soma treinos registrados. */
+const payload = mode => mode === 'tudo' ? { ...db, active: null } : { v: 2, tipo: 'historico', plans: [], sessions: db.sessions, custom: db.custom };
+const today = () => new Date().toLocaleDateString('sv');
+async function shareFile(name, content, type) {
+  const file = new File([content], name, { type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const l = document.createElement('a'); l.href = URL.createObjectURL(file); l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 1e4);
 }
-const backupText = () => JSON.stringify({ ...db, active: null });
-/** Lê o texto do backup e pede confirmação na própria tela: no iPhone, o aviso do sistema pode
- *  não abrir logo depois do seletor de arquivos. */
-function readBackup(text) {
-  let d = null; try { d = normalize(JSON.parse(text.trim()), true); } catch { /* não é JSON */ }
-  if (!d) return toast(text.trim() ? 'Isto não é um backup do Anilha, ou ele está incompleto.' : 'O backup está vazio.');
-  incoming = d; render();
+/** Botões de levar e trazer, usados em Fichas, Histórico e Evolução. */
+function ioBlock(mode) {
+  const all = mode === 'tudo', what = all ? 'backup' : 'histórico', any = all || db.sessions.length;
+  return `<div class="mini">${any ? `<button data-a="export" data-v="${mode}">Exportar ${what}</button>` : ''}<label class="file">${all ? 'Restaurar backup' : 'Importar histórico'}<input id="bkfile" data-mode="${mode}" type="file"></label>${!all && any ? '<button data-a="csv">Baixar planilha</button>' : ''}</div>
+    <details><summary>Copiar ou colar como texto</summary>
+      <p class="note">Use se o arquivo não abrir, ou para passar os treinos do Safari para o ícone da tela de início: copie em um e cole no outro.</p>
+      ${any ? `<div class="mini"><button data-a="copybackup" data-v="${mode}">Copiar ${what}</button></div>` : ''}
+      <label class="wide paste">Cole aqui o texto<textarea id="bktext" rows="4" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
+      <div class="mini"><button data-a="pastebackup" data-v="${mode}">${all ? 'Restaurar do texto' : 'Importar do texto'}</button></div></details>`;
+}
+const ioHistory = note => `<h2>Levar ou trazer o histórico</h2><p class="note">${note} Importar soma os treinos aos que já estão aqui, sem repetir e sem mudar suas fichas.</p>${ioBlock('historico')}`;
+/** Lê o texto e pede confirmação na própria tela: no iPhone, o aviso do sistema pode não abrir
+ *  logo depois do seletor de arquivos. */
+function readBackup(text, mode) {
+  let raw = null, d = null; try { raw = JSON.parse(text.trim()); d = normalize(raw, true); } catch { /* não é JSON */ }
+  if (!d) return toast(text.trim() ? 'Isto não é um arquivo do Anilha, ou ele está incompleto.' : 'Não há nada para importar.');
+  // Um arquivo só de histórico nunca substitui o app, mesmo se aberto em "Restaurar backup".
+  if (raw.tipo === 'historico') mode = 'historico';
+  if (mode === 'historico' && !d.sessions.length) return toast('Este arquivo não tem treinos registrados.');
+  incoming = mode === 'historico' ? { merge: mergeHistory(db, d), d } : { d }; render();
 }
 function vIncoming() {
-  const last = incoming.sessions.reduce((a, s) => Math.max(a, s.start), 0), sum = d => `${plural(d.plans.length, 'ficha', 'fichas')} e ${plural(d.sessions.length, 'treino registrado', 'treinos registrados')}`;
-  return `<h1 class="title">Restaurar backup</h1><p>O backup tem <strong>${sum(incoming)}</strong>${last ? `, o último em ${dstr(last, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}.</p>
-    ${incoming.plans.length ? `<p class="note">Fichas: ${incoming.plans.map(p => esc(p.name)).join(', ')}.</p>` : ''}
+  const { d, merge: m } = incoming, last = d.sessions.reduce((a, s) => Math.max(a, s.start), 0), sum = x => `${plural(x.plans.length, 'ficha', 'fichas')} e ${plural(x.sessions.length, 'treino registrado', 'treinos registrados')}`;
+  const until = last ? `, o último em ${dstr(last, { day: 'numeric', month: 'long', year: 'numeric' })}` : '', cancel = '<button class="go alt" data-a="cancelbackup">Cancelar</button>';
+  if (m) return `<h1 class="title">Importar histórico</h1><p>O arquivo tem <strong>${plural(d.sessions.length, 'treino registrado', 'treinos registrados')}</strong>${until}.</p>
+    <p class="note">${m.added ? `${plural(m.added, 'treino novo será somado', 'treinos novos serão somados')} aos ${db.sessions.length} que já estão aqui.` : 'Todos já estão no app, não há nada novo para somar.'}${m.added && m.repeated ? ` ${plural(m.repeated, 'repetido fica', 'repetidos ficam')} de fora.` : ''} Suas fichas não mudam, e a evolução é recalculada.</p>
+    ${m.added ? `<button class="go pE" data-a="applybackup">Importar ${plural(m.added, 'treino', 'treinos')}</button>` : ''}${cancel}`;
+  return `<h1 class="title">Restaurar backup</h1><p>O backup tem <strong>${sum(d)}</strong>${until}.</p>
+    ${d.plans.length ? `<p class="note">Fichas: ${d.plans.map(p => esc(p.name)).join(', ')}.</p>` : ''}
     <p class="note warn">Ele substitui o que está no app agora: ${sum(db)}${db.active ? ', além do treino em andamento' : ''}.</p>
-    <button class="go pE" data-a="applybackup">Restaurar este backup</button><button class="go alt" data-a="cancelbackup">Cancelar</button>`;
+    <button class="go pE" data-a="applybackup">Restaurar este backup</button>${cancel}`;
 }
 function readFile(input) {
   const f = input.files && input.files[0]; if (!f) return;
   const r = new FileReader();
-  r.onload = () => readBackup(String(r.result)); r.onerror = () => toast('O iPhone não deixou ler o arquivo. Use a opção de colar o texto.');
+  const mode = input.dataset.mode;
+  r.onload = () => readBackup(String(r.result), mode); r.onerror = () => toast('O iPhone não deixou ler o arquivo. Use a opção de colar o texto.');
   r.readAsText(f); input.value = '';
 }
 
@@ -337,12 +355,17 @@ const actions = {
   swap: () => openPick(db.active.open), swapto: v => swapTo(pick.lib.find(e => e.id === v)),
   unswap: () => { const a = db.active; a.items[a.open] = item().orig; a.cur = 0; save(); render(true); },
   edit: v => { tab = 'fichas'; sub = v; render(); }, tab: v => { tidy(); incoming = null; tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { tidy(); sub = null; render(); },
-  start, finish, done: complete, export: exportData,
-  pastebackup: () => readBackup($('#bktext').value), cancelbackup: () => { incoming = null; render(); },
-  applybackup: () => { db = incoming; incoming = sub = pick = chartEx = null; tab = 'treino'; save(); release(); render(); toast('Backup restaurado.'); },
-  copybackup: async () => {
-    try { await navigator.clipboard.writeText(backupText()); toast('Backup copiado. Cole onde quiser guardar.'); }
-    catch { const e = $('#bktext'); e.value = backupText(); e.focus(); e.select(); toast('Texto selecionado. Toque em Copiar.'); }
+  start, finish, done: complete, export: v => shareFile(`anilha-${v === 'tudo' ? '' : 'historico-'}${today()}.json`, JSON.stringify(payload(v), null, 1), 'application/json'),
+  csv: () => shareFile(`anilha-historico-${today()}.csv`, toCSV(db.sessions), 'text/csv'),
+  pastebackup: v => readBackup($('#bktext').value, v), cancelbackup: () => { incoming = null; render(); },
+  applybackup: () => {
+    const m = incoming.merge;
+    if (m) { db.sessions = m.sessions; db.custom = m.custom; incoming = null; save(); render(); return toast(`${plural(m.added, 'treino importado', 'treinos importados')}.`); }
+    db = incoming.d; incoming = sub = pick = chartEx = null; tab = 'treino'; save(); release(); render(); toast('Backup restaurado.'); },
+  copybackup: async v => {
+    const text = JSON.stringify(payload(v));
+    try { await navigator.clipboard.writeText(text); toast('Copiado. Cole onde quiser guardar.'); }
+    catch { const e = $('#bktext'); e.value = text; e.focus(); e.select(); toast('Texto selecionado. Toque em Copiar.'); }
   },
   newplan: () => {
     const id = uid(); db.plans.push({ id, name: 'Nova ficha', exercises: [] }); tab = 'fichas'; sub = id; save(); render();

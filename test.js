@@ -78,4 +78,11 @@ a.deepEqual(L.normalize({ v: 2, plans: [], sessions: [], custom: [cu, null] }).c
 a.equal(L.library([], [], [cu]).find(e => e.id === 'meu1').sets, 4);
 a.equal(L.normalize({ v: 2, plans: [], sessions: [{ ...ses, items: [{ ...ses.items[0], sub: 'Supino' }] }] }).sessions[0].items[0].sub, 'Supino');
 a.equal(L.normalize({ v: 1, plans: P, sessions: [] }, true).plans.length, 5, 'restaurar um backup antigo traz as fichas prontas');
+// importar histórico: soma, não repete, junta pelo nome e não toca nas fichas
+const it = (ex, name, w) => ({ ex, name, group: 'Peito', sets: [{ w, r: 8 }] }), base = { plans: [{ id: 'n1', name: 'Peito', exercises: [{ ...cu, id: 'novo', name: 'Supino reto' }] }], custom: [cu], sessions: [{ id: 's1', plan: 'n1', name: 'Peito', start: 10, end: 11, items: [it('novo', 'Supino reto', 50)] }] };
+const inc = { sessions: [{ ...base.sessions[0] }, { id: 's0', plan: 'zz', name: 'peito', start: 5, end: 6, items: [it('velho', 'Supino Reto', 40)] }, { id: 's9', plan: 'n1', name: 'Outra', start: 7, end: 8, items: [it('u', 'Só meu', 9)] }], custom: [{ ...cu, id: 'outro' }, { ...cu, id: 'c2', name: 'Outro exercício' }] };
+const M = L.mergeHistory(base, inc);
+a.deepEqual([M.added, M.repeated, M.sessions.length, M.custom.length], [2, 1, 3, 2]); a.equal(L.historyOf(M.sessions, 'novo').length, 2); a.equal(M.sessions[1].plan, 'n1'); a.equal(M.sessions[2].plan, 'antiga');
+a.equal(L.mergeHistory({ ...base, sessions: M.sessions }, inc).added, 0, 'importar duas vezes não duplica');
+const csv = L.toCSV([{ ...base.sessions[0], name: 'A;"B" c', items: [it('q', '=1+1', 42.5)] }]).split('\r\n'); a.equal(csv.length, 2); a(csv[1].includes(`;"A;""B"" c";'=1+1;;Peito;1;42,5;8;repetições`), csv[1]);
 console.log('ok');
