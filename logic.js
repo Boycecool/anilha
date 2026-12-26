@@ -99,8 +99,9 @@ function signature(p) {
   for (const c of p.exercises.map(e => [e.name, e.sets, e.min, e.max, e.rest, e.inc].join('|')).join('\n')) x = Math.imul(x ^ c.codePointAt(0), 16777619) >>> 0;
   return x.toString(36);
 }
-/** Confere dados salvos ou um backup, de qualquer versão; devolve null se não servir. */
-function normalize(d) {
+/** Confere dados salvos ou um backup, de qualquer versão; devolve null se não servir.
+ *  keepAll: num backup restaurado de propósito, nenhuma ficha é descartada. */
+function normalize(d, keepAll = false) {
   if (!d || !Array.isArray(d.plans) || !Array.isArray(d.sessions)) return null;
   const str = (v, m) => String(v ?? '').slice(0, m), grp = x => { const g = muscle(x); return GROUPS.includes(g) ? g : GROUPS[0]; }, seen = new Set();
   const normExs = l => (Array.isArray(l) ? l : []).filter(x => x && x.id).map(x => {
@@ -115,9 +116,9 @@ function normalize(d) {
     items: s.items.filter(i => i && Array.isArray(i.sets)).map(i => ({ ex: str(i.ex, 40), name: str(i.name, 60), group: grp({ name: str(i.name, 60), group: i.group }), ...(i.sub ? { sub: str(i.sub, 60) } : {}),
       sets: i.sets.filter(Boolean).map(x => ({ w: num(x.w, 0, 999, 0), r: int(x.r, 0, 200, 0) })) })) }));
   if (d.v !== 2) {
-    const own = p => p.exercises.length && !PRESETS.has(signature(p));
+    const own = p => p.exercises.length && !PRESETS.has(signature(p)), kept = p => p.exercises.length && (keepAll || own(p));
     const old = d.prev && Array.isArray(d.prev.plans) ? normPlans(d.prev.plans).map(p => ({ ...p, id: 'ant-' + p.id })) : [];
-    plans = [...plans, ...old].filter(own);
+    plans = [...plans.filter(kept), ...old.filter(own)];
     // Treinos de um programa anterior usavam as mesmas letras: não são da ficha atual.
     for (const s of sessions) if (/^[A-E]$/.test(s.plan) && s.start < (d.since || 0)) s.plan = 'antiga';
   }

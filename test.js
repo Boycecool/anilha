@@ -77,4 +77,5 @@ const cu = { id: 'meu1', name: 'Remada do Zé', group: 'Costas', sets: 4, min: 6
 a.deepEqual(L.normalize({ v: 2, plans: [], sessions: [], custom: [cu, null] }).custom, [cu]); a.deepEqual(L.normalize({ v: 2, plans: [], sessions: [] }).custom, []);
 a.equal(L.library([], [], [cu]).find(e => e.id === 'meu1').sets, 4);
 a.equal(L.normalize({ v: 2, plans: [], sessions: [{ ...ses, items: [{ ...ses.items[0], sub: 'Supino' }] }] }).sessions[0].items[0].sub, 'Supino');
+a.equal(L.normalize({ v: 1, plans: P, sessions: [] }, true).plans.length, 5, 'restaurar um backup antigo traz as fichas prontas');
 console.log('ok');

@@ -7,7 +7,7 @@ const dstr = (t, o = { day: '2-digit', month: 'short' }) => new Date(t).toLocale
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 
-let db = load(), tab = 'treino', sub = null, chartEx = null, pick = null, wake = null, audio = null;
+let db = load(), tab = 'treino', sub = null, chartEx = null, pick = null, incoming = null, wake = null, audio = null;
 function parse(raw) {
   try { const d = JSON.parse(raw), n = normalize(d); if (n) n.active = d.active || null; return n; } catch { return null; }
 }
@@ -40,7 +40,7 @@ const setTxt = (s, name) => { const u = unitOf(name).short; return s.w ? `${fmt(
 /* ---------- telas ---------- */
 function render(keep) {
   const chips = $('.chips'), cx = chips ? chips.scrollLeft : 0, y = scrollY, inWorkout = tab === 'treino' && db.active;
-  $('#view').innerHTML = pick ? vPick() : tab === 'treino' ? (db.active ? vWorkout() : vHome()) : tab === 'fichas' ? (sub ? vPlan() : vPlans()) : tab === 'evolucao' ? vProgress() : (sub ? vSession() : vHistory());
+  $('#view').innerHTML = incoming ? vIncoming() : pick ? vPick() : tab === 'treino' ? (db.active ? vWorkout() : vHome()) : tab === 'fichas' ? (sub ? vPlan() : vPlans()) : tab === 'evolucao' ? vProgress() : (sub ? vSession() : vHistory());
   $('#tabs').innerHTML = [['treino', 'Treino'], ['fichas', 'Fichas'], ['evolucao', 'Evolução'], ['historico', 'Histórico']]
     .map(([k, l]) => `<button data-a="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   document.body.classList.toggle('working', !!inWorkout);
@@ -95,7 +95,12 @@ function vPlans() {
   return `<h1 class="title">Fichas</h1>${db.plans.length ? `<ul class="list">${db.plans.map(p => `<li><button class="row" data-a="sub" data-v="${esc(p.id)}">${plate(p.id, p.name)}<span><strong>${esc(p.name)}</strong><small>${p.exercises.map(e => esc(e.name)).join(', ') || 'Sem exercícios'}</small></span></button></li>`).join('')}</ul>` : '<p class="note">Você ainda não tem fichas.</p>'}
     <button class="go pE" data-a="newplan">Criar ficha</button>
     <h2>Backup</h2><p class="note">Seus treinos ficam só neste aparelho. Exporte de vez em quando e guarde no app Arquivos.</p>
-    <div class="mini"><button data-a="export">Exportar backup</button><button data-a="import">Restaurar backup</button></div>`;
+    <div class="mini"><button data-a="export">Exportar backup</button><label class="file">Restaurar backup<input id="bkfile" type="file"></label></div>
+    <details><summary>Copiar ou colar o backup como texto</summary>
+      <p class="note">Use se o arquivo não abrir, ou para passar os treinos do Safari para o ícone da tela de início: copie em um e cole no outro.</p>
+      <div class="mini"><button data-a="copybackup">Copiar backup</button></div>
+      <label class="wide paste">Cole aqui o texto do backup<textarea id="bktext" rows="4" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
+      <div class="mini"><button data-a="pastebackup">Restaurar do texto</button></div></details>`;
 }
 function vPlan() {
   const p = plan(sub), f = (i, k, l, v, m = 'numeric') => `<label>${l}<input data-e="${i}" data-k="${k}" inputmode="${m}" value="${String(v).replace('.', ',')}"></label>`;
@@ -300,15 +305,26 @@ async function exportData() {
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const l = document.createElement('a'); l.href = URL.createObjectURL(file); l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 1e4);
 }
-function importData() {
-  const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
-  i.onchange = async () => {
-    let d = null; try { d = normalize(JSON.parse(await i.files[0].text())); } catch { /* arquivo inválido */ }
-    if (!d) return toast('Este arquivo não é um backup do Anilha.');
-    if (!confirm(`O backup tem ${plural(d.sessions.length, 'treino', 'treinos')}. Ele substitui as fichas e o histórico deste aparelho. Continuar?`)) return;
-    db = d; sub = pick = null; save(); release(); render(); toast('Backup restaurado.');
-  };
-  i.click();
+const backupText = () => JSON.stringify({ ...db, active: null });
+/** Lê o texto do backup e pede confirmação na própria tela: no iPhone, o aviso do sistema pode
+ *  não abrir logo depois do seletor de arquivos. */
+function readBackup(text) {
+  let d = null; try { d = normalize(JSON.parse(text.trim()), true); } catch { /* não é JSON */ }
+  if (!d) return toast(text.trim() ? 'Isto não é um backup do Anilha, ou ele está incompleto.' : 'O backup está vazio.');
+  incoming = d; render();
+}
+function vIncoming() {
+  const last = incoming.sessions.reduce((a, s) => Math.max(a, s.start), 0), sum = d => `${plural(d.plans.length, 'ficha', 'fichas')} e ${plural(d.sessions.length, 'treino registrado', 'treinos registrados')}`;
+  return `<h1 class="title">Restaurar backup</h1><p>O backup tem <strong>${sum(incoming)}</strong>${last ? `, o último em ${dstr(last, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}.</p>
+    ${incoming.plans.length ? `<p class="note">Fichas: ${incoming.plans.map(p => esc(p.name)).join(', ')}.</p>` : ''}
+    <p class="note warn">Ele substitui o que está no app agora: ${sum(db)}${db.active ? ', além do treino em andamento' : ''}.</p>
+    <button class="go pE" data-a="applybackup">Restaurar este backup</button><button class="go alt" data-a="cancelbackup">Cancelar</button>`;
+}
+function readFile(input) {
+  const f = input.files && input.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => readBackup(String(r.result)); r.onerror = () => toast('O iPhone não deixou ler o arquivo. Use a opção de colar o texto.');
+  r.readAsText(f); input.value = '';
 }
 
 /* ---------- eventos ---------- */
@@ -320,8 +336,14 @@ function tidy() {
 const actions = {
   swap: () => openPick(db.active.open), swapto: v => swapTo(pick.lib.find(e => e.id === v)),
   unswap: () => { const a = db.active; a.items[a.open] = item().orig; a.cur = 0; save(); render(true); },
-  edit: v => { tab = 'fichas'; sub = v; render(); }, tab: v => { tidy(); tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { tidy(); sub = null; render(); },
-  start, finish, done: complete, export: exportData, import: importData,
+  edit: v => { tab = 'fichas'; sub = v; render(); }, tab: v => { tidy(); incoming = null; tab = v; sub = pick = null; render(); }, sub: v => { sub = v; render(); }, back: () => { tidy(); sub = null; render(); },
+  start, finish, done: complete, export: exportData,
+  pastebackup: () => readBackup($('#bktext').value), cancelbackup: () => { incoming = null; render(); },
+  applybackup: () => { db = incoming; incoming = sub = pick = chartEx = null; tab = 'treino'; save(); release(); render(); toast('Backup restaurado.'); },
+  copybackup: async () => {
+    try { await navigator.clipboard.writeText(backupText()); toast('Backup copiado. Cole onde quiser guardar.'); }
+    catch { const e = $('#bktext'); e.value = backupText(); e.focus(); e.select(); toast('Texto selecionado. Toque em Copiar.'); }
+  },
   newplan: () => {
     const id = uid(); db.plans.push({ id, name: 'Nova ficha', exercises: [] }); tab = 'fichas'; sub = id; save(); render();
     const f = $('[data-k=plan]'); f.focus(); f.select();
@@ -403,6 +425,7 @@ document.addEventListener('input', e => {
   else if (k === 'group') { plan(sub).exercises[i].group = v; save(); }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'bkfile') return readFile(e.target);
   const { e: i, k } = e.target.dataset, lim = { sets: [1, 12], min: [1, 100], max: [1, 100], rest: [0, 600], inc: [0, 50] }[k];
   if (!lim) return;
   const x = plan(sub).exercises[i], n = num(e.target.value, lim[0], lim[1], x[k]);
