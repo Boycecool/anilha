@@ -20,4 +20,14 @@ a.equal(L.nextPlan(P, [{ plan: 'B', start: 3 }]).id, 'C');
 a.equal(L.num('22,5', 0, 999, 0), 22.5); a.equal(L.num('abc', 0, 9, 3), 3);
 a.equal(new Date(L.weekStart(new Date(2026, 11, 27, 9))).getDate(), 21, 'domingo pertence à semana de segunda');
 a.equal(L.normalize({}), null); a.equal(L.normalize({ plans: P, sessions: [] }).plans[2].exercises.length, 5);
+// perfis
+const prof = { id: 'xhotel', name: 'Hotel', exercises: [] };
+a.equal(L.nextPlan([...P, prof], [{ plan: 'A', start: 1 }, { plan: 'xhotel', start: 9 }]).id, 'B', 'perfil não mexe no rodízio');
+a.equal(new Set(L.CATALOG.map(e => e.id)).size, L.CATALOG.length);
+let lib = L.library(P, []);
+a.equal(lib.filter(e => e.name === 'Supino reto').length, 1); a.equal(lib.find(e => e.name === 'Supino reto').id, 'p1');
+const ses = { id: 's', plan: 'livre', name: 'Treino livre', start: 5, items: [{ ex: 'z', name: 'Meu exercício', group: 'Costas', sets: [{ w: 30, r: 10 }] }] };
+a.equal(L.library(P, [ses]).find(e => e.id === 'z').group, 'Costas');
+const N = L.normalize(JSON.parse(JSON.stringify({ plans: [...P, prof], sessions: [ses] })));
+a.equal(N.plans.length, 6); a.equal(N.sessions.length, 1); a.equal(N.plans[5].name, 'Hotel');
 console.log('ok');

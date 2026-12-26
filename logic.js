@@ -27,6 +27,39 @@ function defaultPlans() {
   ];
 }
 
+/* Catálogo para montar treinos: [grupo, descanso, mín., máx., subir kg, nomes]. */
+const CATALOG = [
+  ['Peito', 90, 8, 12, 2, 'Supino reto|Supino inclinado|Supino declinado|Supino reto com halteres|Supino inclinado com halteres|Crucifixo com halteres'],
+  ['Peito', 60, 10, 15, 5, 'Supino na máquina|Crucifixo na máquina|Crossover'], ['Peito', 60, 8, 20, 0, 'Flexão de braço'],
+  ['Costas', 90, 8, 12, 5, 'Puxada frontal|Puxada com triângulo|Remada baixa|Remada na máquina|Pulldown'],
+  ['Costas', 120, 6, 10, 2, 'Remada curvada|Remada unilateral|Remada cavalinho'], ['Costas', 120, 5, 12, 0, 'Barra fixa'], ['Costas', 150, 5, 8, 5, 'Levantamento terra'],
+  ['Pernas', 120, 8, 12, 5, 'Agachamento livre|Agachamento no Smith|Hack|Leg press|Stiff|Elevação pélvica'],
+  ['Pernas', 90, 10, 12, 2, 'Afundo|Agachamento búlgaro|Passada'],
+  ['Pernas', 60, 10, 15, 5, 'Cadeira extensora|Mesa flexora|Cadeira flexora|Cadeira abdutora|Cadeira adutora|Panturrilha em pé|Panturrilha sentado'],
+  ['Ombros', 90, 8, 12, 2, 'Desenvolvimento com halteres|Desenvolvimento com barra|Desenvolvimento na máquina|Remada alta'],
+  ['Ombros', 60, 10, 15, 1, 'Elevação lateral|Elevação frontal|Crucifixo inverso|Face pull|Encolhimento'],
+  ['Bíceps', 60, 8, 12, 2, 'Rosca direta|Rosca alternada|Rosca martelo|Rosca Scott|Rosca concentrada|Rosca na polia'],
+  ['Tríceps', 60, 8, 12, 2.5, 'Tríceps na corda|Tríceps na barra|Tríceps testa|Tríceps francês|Supino fechado'], ['Tríceps', 90, 6, 15, 0, 'Mergulho no banco|Paralelas'],
+  ['Abdômen', 45, 12, 20, 0, 'Abdominal|Abdominal infra|Elevação de pernas|Abdominal bicicleta'], ['Abdômen', 45, 10, 15, 5, 'Abdominal na polia'],
+].flatMap(([group, rest, min, max, inc, l]) => l.split('|').map(name => ({ id: 'c-' + fold(name).replace(/ /g, '-'), name, group, sets: 3, min, max, rest, inc })));
+function fold(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+
+/** Exercícios disponíveis: os das fichas, os do histórico e os do catálogo, um por nome.
+ *  A ordem importa: quem já tem histórico mantém o mesmo id, e com ele as cargas. */
+function library(plans, sessions) {
+  const ids = new Set(), names = new Set(), out = [];
+  const add = e => { const n = fold(e.name); if (ids.has(e.id) || names.has(n)) return; ids.add(e.id); names.add(n); out.push(e); };
+  for (const p of plans) p.exercises.forEach(add);
+  for (const s of [...sessions].sort((a, b) => b.start - a.start)) for (const i of s.items) if (i.sets.length) add(fromItem(i));
+  CATALOG.forEach(add);
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+/** Recria a configuração de um exercício a partir do que foi feito. */
+function fromItem(i) {
+  const c = CATALOG.find(x => x.id === i.ex || fold(x.name) === fold(i.name)), bw = i.sets.every(s => !s.w);
+  const { min = 8, max = 12, rest = 90, inc = 2 } = c || {};
+  return { id: i.ex, name: i.name, group: i.group, sets: Math.min(12, i.sets.length), min, max, rest, inc: bw ? 0 : inc || 2 };
+}
 function num(v, lo, hi, dflt) {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.'));
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 100) / 100)) : dflt;
@@ -65,7 +98,9 @@ function suggest(ex, hist) {
 }
 
 /** Próxima ficha na sequência A→E, a partir do último treino concluído. */
-function nextPlan(plans, sessions) {
+function nextPlan(all, sessions) {
+  const plans = all.filter(p => LETTERS.includes(p.id)); // perfis ficam fora do rodízio
+  sessions = sessions.filter(s => LETTERS.includes(s.plan));
   const last = sessions.reduce((a, s) => !a || s.start > a.start ? s : a, null);
   const i = last ? plans.findIndex(p => p.id === last.plan) : -1;
   return plans[(i + 1) % plans.length];
@@ -83,18 +118,19 @@ function normalize(d) {
   if (!d || !Array.isArray(d.plans) || !Array.isArray(d.sessions)) return null;
   const str = (v, m) => String(v ?? '').slice(0, m);
   const grp = g => GROUPS.includes(g) ? g : GROUPS[0];
-  const plans = LETTERS.map(id => {
-    const p = d.plans.find(x => x && x.id === id) || {};
-    return { id, name: str(p.name, 40) || 'Treino ' + id, exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
+  const extra = [...new Set(d.plans.filter(p => p && p.id && !LETTERS.includes(p.id)).map(p => str(p.id, 40)))];
+  const plans = [...LETTERS, ...extra].map(id => {
+    const p = d.plans.find(x => x && str(x.id, 40) === id) || {};
+    return { id, name: str(p.name, 40) || (LETTERS.includes(id) ? 'Treino ' + id : 'Perfil'), exercises: (Array.isArray(p.exercises) ? p.exercises : []).filter(x => x && x.id).map(x => {
       const min = int(x.min, 1, 100, 8);
       return { id: str(x.id, 40), name: str(x.name, 60) || 'Exercício', group: grp(x.group), sets: int(x.sets, 1, 12, 3), min,
         max: Math.max(min, int(x.max, 1, 100, 12)), rest: int(x.rest, 0, 600, 90), inc: num(x.inc, 0, 50, 2) };
     }) };
   });
-  const sessions = d.sessions.filter(s => s && LETTERS.includes(s.plan) && Number.isFinite(s.start) && Array.isArray(s.items)).map(s => ({
-    id: str(s.id, 40) || 's' + s.start, plan: s.plan, name: str(s.name, 40), start: s.start, end: Number.isFinite(s.end) ? s.end : s.start,
+  const sessions = d.sessions.filter(s => s && s.plan && Number.isFinite(s.start) && Array.isArray(s.items)).map(s => ({
+    id: str(s.id, 40) || 's' + s.start, plan: str(s.plan, 40), name: str(s.name, 40) || 'Treino', start: s.start, end: Number.isFinite(s.end) ? s.end : s.start,
     items: s.items.filter(i => i && Array.isArray(i.sets)).map(i => ({ ex: str(i.ex, 40), name: str(i.name, 60), group: grp(i.group),
       sets: i.sets.filter(Boolean).map(x => ({ w: num(x.w, 0, 999, 0), r: int(x.r, 0, 200, 0) })) })) }));
   return { v: 1, plans, sessions, active: null };
 }
-if (typeof module !== 'undefined') module.exports = { defaultPlans, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };
+if (typeof module !== 'undefined') module.exports = { CATALOG, fold, library, fromItem, defaultPlans, num, historyOf, suggest, nextPlan, weekStart, setsByGroup, normalize };
